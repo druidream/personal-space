@@ -1,0 +1,113 @@
+import type { Session } from '@supabase/supabase-js'
+import {
+  bindShell,
+  documentTitle,
+  renderShell,
+  type View,
+} from './components/layout.ts'
+import { hasEnv } from './env.ts'
+import { escapeHtml } from './lib/html.ts'
+import { renderBookDetailPage } from './pages/bookDetailPage.ts'
+import { renderBookCreatePage, renderBookEditPage } from './pages/bookFormPage.ts'
+import { renderBooksPage } from './pages/booksPage.ts'
+import { renderHomePage } from './pages/homePage.ts'
+import { renderNotFoundPage, renderSetupPage } from './pages/setupPage.ts'
+import { renderSignInPage } from './pages/signInPage.ts'
+import {
+  href,
+  parseRoute,
+  requiresAuth,
+  type Route,
+} from './router.ts'
+import { subscribeToAuth } from './services/auth.ts'
+import './style.css'
+
+async function viewFor(route: Route, session: Session | null): Promise<View> {
+  if (!hasEnv()) {
+    return renderSetupPage()
+  }
+
+  if (requiresAuth(route) && !session) {
+    return renderSignInPage(href(route).slice(1))
+  }
+
+  switch (route.name) {
+    case 'home':
+      return renderHomePage(Boolean(session))
+    case 'books':
+      return renderBooksPage(route.status)
+    case 'book-new':
+      return renderBookCreatePage()
+    case 'book-detail':
+      return renderBookDetailPage(route.id)
+    case 'book-edit':
+      return renderBookEditPage(route.id)
+    case 'sign-in':
+      return renderSignInPage(route.next)
+    case 'not-found':
+      return renderNotFoundPage()
+  }
+}
+
+export function startApp(root: HTMLElement): void {
+  let session: Session | null = null
+  let generation = 0
+
+  const render = async (): Promise<void> => {
+    const current = ++generation
+    const route = parseRoute(window.location.hash)
+    root.innerHTML = renderShell({
+      route,
+      session,
+      view: { title: 'Loading', html: '<p class="muted">Loading archive…</p>' },
+    })
+    document.title = documentTitle('Loading')
+
+    try {
+      const view = await viewFor(route, session)
+      if (current !== generation) {
+        return
+      }
+
+      root.innerHTML = renderShell({ route, session, view })
+      document.title = documentTitle(view.title)
+      bindShell(root)
+      view.bind?.(root)
+    } catch (error) {
+      if (current !== generation) {
+        return
+      }
+
+      const message =
+        error instanceof Error ? error.message : 'Unable to render the page.'
+      root.innerHTML = renderShell({
+        route,
+        session,
+        view: {
+          title: 'Error',
+          html: `<p class="notice notice-error">${escapeHtml(message)}</p>`,
+        },
+      })
+      document.title = documentTitle('Error')
+      bindShell(root)
+    }
+  }
+
+  window.addEventListener('hashchange', () => {
+    void render()
+  })
+
+  if (!window.location.hash) {
+    window.location.hash = '/'
+  }
+
+  if (hasEnv()) {
+    subscribeToAuth((nextSession) => {
+      session = nextSession
+      void render()
+    })
+    return
+  }
+
+  void render()
+}

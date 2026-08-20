@@ -1,0 +1,86 @@
+import { isBookStatus, type BookStatus } from './models/book.ts'
+
+export type Route =
+  | { name: 'home' }
+  | { name: 'books'; status: BookStatus | null }
+  | { name: 'book-new' }
+  | { name: 'book-detail'; id: string }
+  | { name: 'book-edit'; id: string }
+  | { name: 'sign-in'; next: string | null }
+  | { name: 'not-found' }
+
+export function parseRoute(hash: string): Route {
+  const raw = hash.startsWith('#') ? hash.slice(1) : hash
+  const url = new URL(raw || '/', 'https://personal-space.local')
+  const path = url.pathname.replace(/\/+$/, '') || '/'
+  const next = url.searchParams.get('next')
+  const statusParam = url.searchParams.get('status')
+  const status =
+    statusParam && isBookStatus(statusParam) ? statusParam : null
+
+  if (path === '/') {
+    return { name: 'home' }
+  }
+
+  if (path === '/books') {
+    return { name: 'books', status }
+  }
+
+  if (path === '/books/new') {
+    return { name: 'book-new' }
+  }
+
+  const editMatch = path.match(/^\/books\/([^/]+)\/edit$/)
+  if (editMatch) {
+    return { name: 'book-edit', id: decodeURIComponent(editMatch[1]) }
+  }
+
+  const detailMatch = path.match(/^\/books\/([^/]+)$/)
+  if (detailMatch) {
+    return { name: 'book-detail', id: decodeURIComponent(detailMatch[1]) }
+  }
+
+  if (path === '/sign-in') {
+    return { name: 'sign-in', next }
+  }
+
+  return { name: 'not-found' }
+}
+
+export function href(route: Route): string {
+  switch (route.name) {
+    case 'home':
+      return '#/'
+    case 'books': {
+      if (route.status) {
+        return `#/books?status=${route.status}`
+      }
+      return '#/books'
+    }
+    case 'book-new':
+      return '#/books/new'
+    case 'book-detail':
+      return `#/books/${route.id}`
+    case 'book-edit':
+      return `#/books/${route.id}/edit`
+    case 'sign-in':
+      return route.next
+        ? `#/sign-in?next=${encodeURIComponent(route.next)}`
+        : '#/sign-in'
+    case 'not-found':
+      return '#/not-found'
+  }
+}
+
+export function navigate(route: Route): void {
+  window.location.hash = href(route).slice(1)
+}
+
+export function requiresAuth(route: Route): boolean {
+  return (
+    route.name === 'books' ||
+    route.name === 'book-new' ||
+    route.name === 'book-detail' ||
+    route.name === 'book-edit'
+  )
+}

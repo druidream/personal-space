@@ -10,7 +10,14 @@ lerna-debug.log*
 node_modules
 dist
 dist-ssr
+.env
+.env.*
+!.env.example
 *.local
+
+# Nested install used only when root node_modules is not writable
+/app/package.json
+/app/package-lock.json
 
 # Editor directories and files
 .vscode/*
