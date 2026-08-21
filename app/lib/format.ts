@@ -15,7 +15,7 @@ export function formatDate(isoDate: string | null): string {
 
 export function formatRating(rating: number | null): string {
   if (rating == null) {
-    return 'Unrated'
+    return 'Not rated'
   }
 
   return `${'★'.repeat(rating)}${'☆'.repeat(5 - rating)}`

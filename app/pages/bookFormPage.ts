@@ -1,4 +1,4 @@
-import { notice, pageHeader, type View } from '../components/layout.ts'
+import { formHeader, notice, type View } from '../components/layout.ts'
 import { errorMessage, escapeHtml } from '../lib/html.ts'
 import {
   BOOK_STATUSES,
@@ -75,58 +75,81 @@ function ratingOptions(selected: number | null): string {
   const numbers = [1, 2, 3, 4, 5]
     .map((value) => {
       const isSelected = selected === value ? 'selected' : ''
-      return `<option value="${value}" ${isSelected}>${value}</option>`
+      const stars = '★'.repeat(value)
+      return `<option value="${value}" ${isSelected}>${stars} (${value}/5)</option>`
     })
     .join('')
 
-  return `<option value="" ${blank}>Unrated</option>${numbers}`
+  return `<option value="" ${blank}>Not rated</option>${numbers}`
 }
 
 function formMarkup(book: Book | null, isbnPrefill = ''): string {
   const status = book?.status ?? 'want_to_read'
+  const cancelHref = book
+    ? href({ name: 'book-detail', id: book.id })
+    : href({ name: 'books', status: null })
 
   return `
-    <form class="stack-form" data-book-form>
-      <label>
-        Title
-        <input name="title" required value="${escapeHtml(book?.title ?? '')}" />
-      </label>
-      <label>
-        Author
-        <input name="author" value="${escapeHtml(book?.author ?? '')}" />
-      </label>
-      <label>
-        Cover URL
-        <input name="cover_url" type="url" value="${escapeHtml(book?.cover_url ?? '')}" />
-      </label>
-      <label>
-        ISBN
-        <input name="isbn" value="${escapeHtml(book?.isbn ?? isbnPrefill)}" />
-      </label>
-      <label>
-        Status
-        <select name="status">${statusOptions(status)}</select>
-      </label>
-      <label>
-        Rating
-        <select name="rating">${ratingOptions(book?.rating ?? null)}</select>
-      </label>
-      <label>
-        Started
-        <input name="started_at" type="date" value="${escapeHtml(book?.started_at ?? '')}" />
-      </label>
-      <label>
-        Finished
-        <input name="finished_at" type="date" value="${escapeHtml(book?.finished_at ?? '')}" />
-      </label>
-      <label>
-        Notes
-        <textarea name="notes" rows="8">${escapeHtml(book?.notes ?? '')}</textarea>
-      </label>
+    <form class="book-form" data-book-form>
+      <div class="form-section">
+        <span class="form-section-number">01</span>
+        <div class="form-section-fields">
+          <label>
+            Title
+            <input name="title" required value="${escapeHtml(book?.title ?? '')}" placeholder="The book's title" />
+          </label>
+          <label>
+            Author
+            <input name="author" value="${escapeHtml(book?.author ?? '')}" placeholder="Who wrote it?" />
+          </label>
+          <div class="form-grid-two">
+            <label>
+              ISBN
+              <input name="isbn" value="${escapeHtml(book?.isbn ?? isbnPrefill)}" placeholder="Optional" />
+            </label>
+            <label>
+              Cover URL
+              <input name="cover_url" type="url" value="${escapeHtml(book?.cover_url ?? '')}" placeholder="https://…" />
+            </label>
+          </div>
+        </div>
+      </div>
+      <div class="form-section">
+        <span class="form-section-number">02</span>
+        <div class="form-section-fields">
+          <label>
+            Status
+            <select name="status">${statusOptions(status)}</select>
+          </label>
+          <div class="form-grid-two">
+            <label>
+              Started
+              <input name="started_at" type="date" value="${escapeHtml(book?.started_at ?? '')}" />
+            </label>
+            <label>
+              Finished
+              <input name="finished_at" type="date" value="${escapeHtml(book?.finished_at ?? '')}" />
+            </label>
+          </div>
+          <label>
+            Rating
+            <select name="rating">${ratingOptions(book?.rating ?? null)}</select>
+          </label>
+        </div>
+      </div>
+      <div class="form-section">
+        <span class="form-section-number">03</span>
+        <div class="form-section-fields">
+          <label>
+            Notes
+            <textarea name="notes" rows="7" placeholder="What do you want to remember?">${escapeHtml(book?.notes ?? '')}</textarea>
+          </label>
+        </div>
+      </div>
       <p class="form-error" data-form-error hidden></p>
-      <div class="page-actions">
-        <button type="submit" class="button">${book ? 'Save changes' : 'Add book'}</button>
-        <a href="${book ? href({ name: 'book-detail', id: book.id }) : href({ name: 'books', status: null })}">Cancel</a>
+      <div class="form-actions">
+        <a class="button button-ghost" href="${cancelHref}">Cancel</a>
+        <button type="submit" class="button">${book ? 'Save changes' : 'Add to bookshelf'}</button>
       </div>
     </form>
   `
@@ -142,9 +165,14 @@ function bindForm(
     return
   }
 
+  const submit = form.querySelector<HTMLButtonElement>('[type="submit"]')
+
   form.addEventListener('submit', (event) => {
     event.preventDefault()
     errorEl.hidden = true
+    if (submit) {
+      submit.disabled = true
+    }
 
     void (async () => {
       try {
@@ -154,6 +182,9 @@ function bindForm(
       } catch (error) {
         errorEl.textContent = errorMessage(error)
         errorEl.hidden = false
+        if (submit) {
+          submit.disabled = false
+        }
       }
     })()
   })
@@ -165,12 +196,15 @@ export async function renderBookCreatePage(isbnPrefill: string | null = null): P
   return {
     title: 'Add book',
     html: `
-      ${pageHeader(
-        'Add book',
-        `<a href="${href({ name: 'book-search', isbn: isbn || null })}">Search by ISBN</a>`,
-      )}
-      <p class="muted">Fill in the details yourself, or look the book up by ISBN first.</p>
-      ${formMarkup(null, isbn)}
+      <div class="page-container form-page">
+        <a class="back-link" href="${href({ name: 'book-search', isbn: isbn || null })}">← Search by ISBN</a>
+        ${formHeader({
+          eyebrow: 'Make room on the shelf',
+          title: 'Add a book',
+          description: 'Start with the details you want to remember.',
+        })}
+        ${formMarkup(null, isbn)}
+      </div>
     `,
     bind(root) {
       bindForm(root, (values) => createBook(values))
@@ -186,8 +220,12 @@ export async function renderBookEditPage(id: string): Promise<View> {
       return {
         title: 'Book not found',
         html: `
-          ${pageHeader('Book not found')}
-          <p class="empty">That book is not in the archive.</p>
+          <div class="page-container not-found-state">
+            <span class="eyebrow">404 / Not found</span>
+            <h1>This page is missing.</h1>
+            <p>That book is not in the archive.</p>
+            <a class="button button-secondary" href="${href({ name: 'books', status: null })}">Back to bookshelf</a>
+          </div>
         `,
       }
     }
@@ -195,8 +233,15 @@ export async function renderBookEditPage(id: string): Promise<View> {
     return {
       title: `Edit ${book.title}`,
       html: `
-        ${pageHeader(`Edit ${book.title}`)}
-        ${formMarkup(book)}
+        <div class="page-container form-page">
+          <a class="back-link" href="${href({ name: 'book-detail', id: book.id })}">← Back to book</a>
+          ${formHeader({
+            eyebrow: 'Keep the record current',
+            title: 'Edit book',
+            description: 'Update the details or leave a new note.',
+          })}
+          ${formMarkup(book)}
+        </div>
       `,
       bind(root) {
         bindForm(root, (values) => {
@@ -209,8 +254,11 @@ export async function renderBookEditPage(id: string): Promise<View> {
     return {
       title: 'Edit book',
       html: `
-        ${pageHeader('Edit book')}
-        ${notice(errorMessage(error), 'error')}
+        <div class="page-container not-found-state">
+          <span class="eyebrow">Unable to open</span>
+          <h1>This page could not load.</h1>
+          ${notice(errorMessage(error), 'error')}
+        </div>
       `,
     }
   }

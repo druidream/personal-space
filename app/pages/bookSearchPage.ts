@@ -1,5 +1,5 @@
 import { coverMarkup } from '../components/bookCard.ts'
-import { pageHeader, type View } from '../components/layout.ts'
+import { formHeader, type View } from '../components/layout.ts'
 import { errorMessage, escapeHtml } from '../lib/html.ts'
 import {
   BOOK_STATUSES,
@@ -23,32 +23,43 @@ export function renderBookSearchPage(initialIsbn: string | null): View {
   return {
     title: 'Add book',
     html: `
-      ${pageHeader('Add book')}
-      <p class="lede">Look up a book by ISBN. Nothing is saved until you add it to your library.</p>
-      <form class="stack-form" data-isbn-search-form>
-        <label>
-          ISBN
-          <input
-            name="isbn"
-            data-isbn-input
-            value="${escapeHtml(initialIsbn ?? '')}"
-            placeholder="978-0-593-13520-4"
-            autocomplete="off"
-            autocapitalize="off"
-            spellcheck="false"
-            inputmode="text"
-            required
-          />
-        </label>
-        <p class="muted">ISBN-10 or ISBN-13. Hyphens and spaces are optional.</p>
-        <p class="form-error" data-search-error hidden aria-live="polite"></p>
-        <div class="page-actions">
-          <button type="submit" class="button" data-isbn-submit>Search</button>
-          <a href="${href({ name: 'book-new', isbn: initialIsbn })}" data-manual-entry>Enter details manually</a>
-        </div>
-      </form>
-      <p class="muted" data-search-status hidden aria-live="polite"></p>
-      <div data-search-result aria-live="polite"></div>
+      <div class="page-container search-page">
+        <a class="back-link" href="${href({ name: 'books', status: null })}">← Back to bookshelf</a>
+        ${formHeader({
+          eyebrow: 'Look it up first',
+          title: 'Add a book',
+          description: 'Search by ISBN. Nothing is saved until you add it to your library.',
+        })}
+        <form class="book-form" data-isbn-search-form>
+          <div class="form-section">
+            <span class="form-section-number">01</span>
+            <div class="form-section-fields">
+              <label>
+                ISBN
+                <input
+                  name="isbn"
+                  data-isbn-input
+                  value="${escapeHtml(initialIsbn ?? '')}"
+                  placeholder="978-0-593-13520-4"
+                  autocomplete="off"
+                  autocapitalize="off"
+                  spellcheck="false"
+                  inputmode="text"
+                  required
+                />
+              </label>
+              <p class="form-hint muted">ISBN-10 or ISBN-13. Hyphens and spaces are optional.</p>
+              <p class="form-error" data-search-error hidden aria-live="polite"></p>
+            </div>
+          </div>
+          <div class="form-actions">
+            <a class="button button-ghost" href="${href({ name: 'book-new', isbn: initialIsbn })}" data-manual-entry>Enter details manually</a>
+            <button type="submit" class="button" data-isbn-submit>Search</button>
+          </div>
+        </form>
+        <p class="muted" data-search-status hidden aria-live="polite"></p>
+        <div data-search-result aria-live="polite"></div>
+      </div>
     `,
     bind(root) {
       bindSearchPage(root, initialIsbn)
@@ -123,7 +134,7 @@ function bindSearchPage(root: HTMLElement, initialIsbn: string | null): void {
       setError(searchErrorMessage(error))
       resultEl.innerHTML =
         error instanceof BookSearchError && error.code === 'not_found'
-          ? `<p><a href="${href({ name: 'book-new', isbn: typedIsbn })}">Add this ISBN manually</a></p>`
+          ? `<p><a class="text-link" href="${href({ name: 'book-new', isbn: typedIsbn })}">Add this ISBN manually</a></p>`
           : ''
     } finally {
       setLoading(false)
@@ -176,7 +187,7 @@ function bindResult(resultEl: HTMLElement, metadata: BookMetadata): void {
 
 function resultMarkup(metadata: BookMetadata, existing: Book[]): string {
   const subtitle = metadata.subtitle
-    ? `<p class="muted">${escapeHtml(metadata.subtitle)}</p>`
+    ? `<p class="detail-author">${escapeHtml(metadata.subtitle)}</p>`
     : ''
   const description = metadata.description
     ? `<p class="search-description">${escapeHtml(metadata.description)}</p>`
@@ -184,11 +195,12 @@ function resultMarkup(metadata: BookMetadata, existing: Book[]): string {
 
   return `
     <article class="search-result">
-      ${coverMarkup(metadata, 'cover-large')}
+      ${coverMarkup(metadata, 'detail-cover')}
       <div class="search-result-body">
+        <span class="eyebrow">Catalog result</span>
         <h2>${escapeHtml(metadata.title)}</h2>
         ${subtitle}
-        <dl class="meta">
+        <dl class="book-metadata">
           <div>
             <dt>Author</dt>
             <dd>${escapeHtml(formatAuthors(metadata.authors))}</dd>
@@ -206,13 +218,13 @@ function resultMarkup(metadata: BookMetadata, existing: Book[]): string {
         </dl>
         ${description}
         ${existingBooksNotice(existing)}
-        <form class="stack-form search-add-form" data-add-book-form>
+        <form class="search-add-form" data-add-book-form>
           <label>
             Shelf
             <select name="status">${statusOptions('want_to_read')}</select>
           </label>
           <p class="form-error" data-add-error hidden></p>
-          <div class="page-actions">
+          <div class="form-actions">
             <button type="submit" class="button" data-add-submit>Add to library</button>
           </div>
         </form>
@@ -229,7 +241,7 @@ function existingBooksNotice(existing: Book[]): string {
   const links = existing
     .map(
       (book) =>
-        `<a href="${href({ name: 'book-detail', id: book.id })}">${escapeHtml(book.title)}</a>`,
+        `<a class="text-link" href="${href({ name: 'book-detail', id: book.id })}">${escapeHtml(book.title)}</a>`,
     )
     .join(', ')
 

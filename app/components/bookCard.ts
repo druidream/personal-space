@@ -2,40 +2,52 @@ import { BOOK_STATUS_LABELS, type Book, type BookStatus } from '../models/book.t
 import { escapeHtml } from '../lib/html.ts'
 import { href } from '../router.ts'
 
-export function statusBadge(status: BookStatus): string {
-  return `<span class="badge badge-${escapeHtml(status)}">${escapeHtml(BOOK_STATUS_LABELS[status])}</span>`
+export function statusBadge(status: BookStatus, compact = false): string {
+  const compactClass = compact ? ' status-compact' : ''
+  return `
+    <span class="status-badge status-${escapeHtml(status)}${compactClass}">
+      <span class="status-dot"></span>
+      ${escapeHtml(BOOK_STATUS_LABELS[status])}
+    </span>
+  `
 }
 
 export function coverMarkup(
   book: { title: string; cover_url: string | null },
-  extraClass = '',
+  extraClass = 'book-cover',
 ): string {
-  const classes = extraClass ? `cover ${extraClass}` : 'cover'
+  const letter = escapeHtml(book.title.slice(0, 1).toUpperCase())
+  const inner = book.cover_url
+    ? `<img src="${escapeHtml(book.cover_url)}" alt="Cover of ${escapeHtml(book.title)}" />`
+    : `<span class="cover-placeholder" aria-hidden="true">${letter}</span>`
 
-  if (book.cover_url) {
-    return `<img class="${classes}" src="${escapeHtml(book.cover_url)}" alt="" />`
-  }
-
-  return `<div class="${classes} cover-fallback" aria-hidden="true">${escapeHtml(book.title.slice(0, 1))}</div>`
+  return `<div class="${extraClass}">${inner}</div>`
 }
 
-export function bookCard(book: Book): string {
+export function bookCard(book: Book, featured = false): string {
+  const featuredClass = featured ? ' book-card-featured' : ''
+  const notes =
+    featured && book.notes
+      ? `<p class="book-note-preview">${escapeHtml(book.notes)}</p>`
+      : ''
+
   return `
-    <a class="book-card" href="${href({ name: 'book-detail', id: book.id })}">
+    <a class="book-card${featuredClass}" href="${href({ name: 'book-detail', id: book.id })}">
       ${coverMarkup(book)}
       <div class="book-card-body">
+        ${statusBadge(book.status, true)}
         <h3>${escapeHtml(book.title)}</h3>
-        <p class="muted">${escapeHtml(book.author ?? 'Unknown author')}</p>
-        ${statusBadge(book.status)}
+        <p>${escapeHtml(book.author ?? 'Unknown author')}</p>
+        ${notes}
       </div>
     </a>
   `
 }
 
-export function bookCardList(books: Book[]): string {
-  if (books.length === 0) {
-    return `<p class="empty">Nothing here yet.</p>`
-  }
-
-  return `<div class="book-grid">${books.map(bookCard).join('')}</div>`
+export function bookCardList(
+  books: Book[],
+  options: { featured?: boolean; gridClass?: string } = {},
+): string {
+  const gridClass = options.gridClass ?? 'book-grid library-grid'
+  return `<div class="${gridClass}">${books.map((book) => bookCard(book, options.featured)).join('')}</div>`
 }
