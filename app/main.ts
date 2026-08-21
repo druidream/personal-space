@@ -9,6 +9,7 @@ import { hasEnv } from './env.ts'
 import { escapeHtml } from './lib/html.ts'
 import { renderBookDetailPage } from './pages/bookDetailPage.ts'
 import { renderBookCreatePage, renderBookEditPage } from './pages/bookFormPage.ts'
+import { renderBookSearchPage } from './pages/bookSearchPage.ts'
 import { renderBooksPage } from './pages/booksPage.ts'
 import { renderHomePage } from './pages/homePage.ts'
 import { renderNotFoundPage, renderSetupPage } from './pages/setupPage.ts'
@@ -36,8 +37,10 @@ async function viewFor(route: Route, session: Session | null): Promise<View> {
       return renderHomePage(Boolean(session))
     case 'books':
       return renderBooksPage(route.status)
+    case 'book-search':
+      return renderBookSearchPage(route.isbn ?? null)
     case 'book-new':
-      return renderBookCreatePage()
+      return renderBookCreatePage(route.isbn ?? null)
     case 'book-detail':
       return renderBookDetailPage(route.id)
     case 'book-edit':

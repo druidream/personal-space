@@ -64,6 +64,20 @@ export async function listRecentlyFinished(limit: number): Promise<Book[]> {
   return data
 }
 
+export async function listBooksByIsbn(isbn: string): Promise<Book[]> {
+  const { data, error } = await getSupabase()
+    .from(TABLE)
+    .select('*')
+    .eq('isbn', isbn)
+    .order('created_at', { ascending: false })
+
+  if (error) {
+    throw error
+  }
+
+  return data
+}
+
 export async function createBook(input: BookInsert): Promise<Book> {
   const { data, error } = await getSupabase()
     .from(TABLE)

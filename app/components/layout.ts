@@ -24,6 +24,7 @@ export function renderShell(options: {
   const { route, session, view } = options
   const booksActive =
     route.name === 'books' ||
+    route.name === 'book-search' ||
     route.name === 'book-new' ||
     route.name === 'book-detail' ||
     route.name === 'book-edit'

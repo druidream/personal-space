@@ -82,7 +82,7 @@ function ratingOptions(selected: number | null): string {
   return `<option value="" ${blank}>Unrated</option>${numbers}`
 }
 
-function formMarkup(book: Book | null): string {
+function formMarkup(book: Book | null, isbnPrefill = ''): string {
   const status = book?.status ?? 'want_to_read'
 
   return `
@@ -101,7 +101,7 @@ function formMarkup(book: Book | null): string {
       </label>
       <label>
         ISBN
-        <input name="isbn" value="${escapeHtml(book?.isbn ?? '')}" />
+        <input name="isbn" value="${escapeHtml(book?.isbn ?? isbnPrefill)}" />
       </label>
       <label>
         Status
@@ -159,12 +159,18 @@ function bindForm(
   })
 }
 
-export async function renderBookCreatePage(): Promise<View> {
+export async function renderBookCreatePage(isbnPrefill: string | null = null): Promise<View> {
+  const isbn = isbnPrefill?.trim() ?? ''
+
   return {
     title: 'Add book',
     html: `
-      ${pageHeader('Add book')}
-      ${formMarkup(null)}
+      ${pageHeader(
+        'Add book',
+        `<a href="${href({ name: 'book-search', isbn: isbn || null })}">Search by ISBN</a>`,
+      )}
+      <p class="muted">Fill in the details yourself, or look the book up by ISBN first.</p>
+      ${formMarkup(null, isbn)}
     `,
     bind(root) {
       bindForm(root, (values) => createBook(values))

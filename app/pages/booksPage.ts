@@ -28,7 +28,7 @@ export async function renderBooksPage(status: BookStatus | null): Promise<View> 
       html: `
         ${pageHeader(
           'Books',
-          `<a class="button" href="${href({ name: 'book-new' })}">Add book</a>`,
+          `<a class="button" href="${href({ name: 'book-search' })}">Add book</a>`,
         )}
         <div class="chip-row" role="navigation" aria-label="Filter by status">${filters}</div>
         ${

@@ -1,5 +1,7 @@
 import type { Database } from '../types/database.types.ts'
 
+/** Personal reading record. Catalog lookups live in `bookMetadata.ts`. */
+
 export type Book = Database['public']['Tables']['books']['Row']
 export type BookInsert = Database['public']['Tables']['books']['Insert']
 export type BookUpdate = Database['public']['Tables']['books']['Update']

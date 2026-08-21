@@ -19,11 +19,9 @@ Schema changes are never made here. If the UI needs a new column or constraint, 
 ```text
 pages / components
         │
-        ▼
-   repositories
+        ├── repositories  →  Supabase Data API  →  books (personal records)
         │
-        ▼
-  Supabase client
+        └── services      →  Edge Function search-book  →  catalog metadata
 ```
 
 ## Architecture
@@ -39,20 +37,50 @@ personal-space-web/
 │   ├── content/site.ts         # name, intro, copy you can edit
 │   ├── services/
 │   │   ├── supabase.ts         # browser client
-│   │   └── auth.ts             # sign in / sign out
-│   ├── models/book.ts          # Book types and status labels
+│   │   ├── auth.ts             # sign in / sign out
+│   │   └── bookSearch.ts       # ISBN lookup via search-book
+│   ├── models/
+│   │   ├── book.ts             # personal Book types and status labels
+│   │   └── bookMetadata.ts     # catalog metadata from ISBN search
 │   ├── repositories/bookRepository.ts
 │   ├── types/database.types.ts # generated from infra (do not hand-edit)
-│   ├── pages/                  # home, books, detail, form, sign-in
+│   ├── pages/                  # home, books, search, detail, form, sign-in
 │   └── components/             # layout, book cards
 ├── static/                     # favicon and other public files
 ├── .env.example
 └── README.md
 ```
 
-Pages never query Supabase directly. They call `app/repositories/bookRepository.ts`.
+Pages never query Supabase or Edge Functions directly. Personal library rows go through `app/repositories/bookRepository.ts`. ISBN lookup goes through `app/services/bookSearch.ts`.
 
 Site copy (your name and introduction) is in `app/content/site.ts`.
+
+## ISBN search
+
+Add book (`#/books/search`) looks up a title by ISBN, shows the catalog result, then lets you choose whether to save it. Search does not create a `books` row. Adding to the library is a separate action.
+
+```text
+#/books/search
+        │
+        │  searchBookByIsbn(isbn)
+        ▼
+search-book Edge Function
+        │
+        ▼
+BookMetadata (catalog)
+        │
+        │  user confirms
+        ▼
+createBook() → books (personal record)
+```
+
+This app talks only to the backend. It does not call external book APIs, does not contain provider keys, and must not query the `book_metadata` cache table. That cache is private to the Edge Function.
+
+`searchBookByIsbn()` is the only lookup entry point. Barcode scanning or camera ISBN recognition should decode an ISBN, then call that function. Manual entry remains `#/books/new`.
+
+`Book` / `BookInsert` are personal reading records. `BookMetadata` is external catalog data. Mapping from catalog to a library row lives in `bookInsertFromMetadata()` and copies title, author, ISBN-13, and cover URL only — not notes, dates, or rating.
+
+You can deep-link a lookup with `#/books/search?isbn=9780593135204`.
 
 ## Local development
 
@@ -60,6 +88,7 @@ Requirements:
 
 - Node.js 20+ (22 or 24 is fine)
 - A Personal Space Supabase project whose schema matches `personal-space-infra`
+- The `search-book` Edge Function deployed on that project (or served from a local infra stack)
 
 Install dependencies from the repository root:
 
@@ -98,7 +127,7 @@ npm run preview   # serve the production build
 
 ## Environment variables
 
-All configuration is public-to-the-browser Vite env. Do not put the `service_role` key in this repository.
+All configuration is public-to-the-browser Vite env. Do not put the `service_role` key or any book-provider API keys in this repository. Provider secrets belong in `personal-space-infra` Edge Function secrets.
 
 | Variable | Purpose |
 | --- | --- |
@@ -129,9 +158,11 @@ If the archive should become publicly readable later, add an `anon` select polic
 - tables, enums, constraints, indexes
 - Row Level Security policies
 - database functions
+- Edge Functions (`search-book` for ISBN lookup)
 - schema documentation in `docs/schema.md`
+- ISBN API contract in `docs/isbn-search.md`
 
-The first domain is `books`, with status values `want_to_read`, `reading`, and `finished`.
+The first domain is `books`, with status values `want_to_read`, `reading`, and `finished`. ISBN search depends on the `search-book` function in that repository. Deploy it (or `supabase functions serve search-book` against a local stack) before using `#/books/search`. If you point this app at a local stack, set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` from `supabase status`.
 
 Typical change flow:
 
@@ -185,7 +216,8 @@ export type BookStatus = Database['public']['Enums']['book_status']
 | --- | --- |
 | `#/` | Introduction, currently reading, recently finished |
 | `#/books` | List books, filter by status |
-| `#/books/new` | Create a book |
+| `#/books/search` | ISBN lookup, then optionally add to the library |
+| `#/books/new` | Create a book by entering details manually |
 | `#/books/<id>` | Title, author, cover, ISBN, status, rating, dates, notes |
 | `#/books/<id>/edit` | Update the book, including status and notes |
 | `#/sign-in` | Email and password |
@@ -193,6 +225,7 @@ export type BookStatus = Database['public']['Enums']['book_status']
 ## Notes for a future you
 
 - There is no local SQLite database and no backend server in this repo.
+- ISBN search is an Edge Function in `personal-space-infra`, not a frontend API client.
 - Covers are URLs (`cover_url`). Storage buckets, if needed, belong in `personal-space-infra`.
 - Keep new domains (posts, photos, projects) as their own tables and repositories. Do not invent a generic `contents` table in the frontend.
 - Hash routing is intentional: GitHub Pages and other static hosts work without rewrite rules.

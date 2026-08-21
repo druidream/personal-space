@@ -227,6 +227,12 @@ button.button:hover {
   opacity: 0.9;
 }
 
+.button:disabled,
+button.button:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+
 .text-button {
   appearance: none;
   border: 0;
@@ -344,6 +350,28 @@ button.button:hover {
   align-items: start;
 }
 
+.search-result {
+  display: grid;
+  grid-template-columns: 140px 1fr;
+  gap: 1.5rem;
+  margin-top: 2rem;
+  align-items: start;
+}
+
+.search-description {
+  white-space: pre-wrap;
+  max-height: 12rem;
+  overflow: auto;
+  background: var(--bg-elevated);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 1rem 1.1rem;
+}
+
+.search-add-form {
+  margin-top: 1.25rem;
+}
+
 .meta {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
@@ -428,7 +456,8 @@ button.button:hover {
     margin-left: 0;
   }
 
-  .book-detail {
+  .book-detail,
+  .search-result {
     grid-template-columns: 1fr;
   }
 

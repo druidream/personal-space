@@ -6,7 +6,10 @@ export function statusBadge(status: BookStatus): string {
   return `<span class="badge badge-${escapeHtml(status)}">${escapeHtml(BOOK_STATUS_LABELS[status])}</span>`
 }
 
-export function coverMarkup(book: Book, extraClass = ''): string {
+export function coverMarkup(
+  book: { title: string; cover_url: string | null },
+  extraClass = '',
+): string {
   const classes = extraClass ? `cover ${extraClass}` : 'cover'
 
   if (book.cover_url) {

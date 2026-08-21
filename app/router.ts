@@ -3,7 +3,8 @@ import { isBookStatus, type BookStatus } from './models/book.ts'
 export type Route =
   | { name: 'home' }
   | { name: 'books'; status: BookStatus | null }
-  | { name: 'book-new' }
+  | { name: 'book-search'; isbn?: string | null }
+  | { name: 'book-new'; isbn?: string | null }
   | { name: 'book-detail'; id: string }
   | { name: 'book-edit'; id: string }
   | { name: 'sign-in'; next: string | null }
@@ -26,8 +27,15 @@ export function parseRoute(hash: string): Route {
     return { name: 'books', status }
   }
 
+  const isbnParam = url.searchParams.get('isbn')
+  const isbn = isbnParam?.trim() || null
+
+  if (path === '/books/search') {
+    return { name: 'book-search', isbn }
+  }
+
   if (path === '/books/new') {
-    return { name: 'book-new' }
+    return { name: 'book-new', isbn }
   }
 
   const editMatch = path.match(/^\/books\/([^/]+)\/edit$/)
@@ -57,8 +65,14 @@ export function href(route: Route): string {
       }
       return '#/books'
     }
+    case 'book-search':
+      return route.isbn
+        ? `#/books/search?isbn=${encodeURIComponent(route.isbn)}`
+        : '#/books/search'
     case 'book-new':
-      return '#/books/new'
+      return route.isbn
+        ? `#/books/new?isbn=${encodeURIComponent(route.isbn)}`
+        : '#/books/new'
     case 'book-detail':
       return `#/books/${route.id}`
     case 'book-edit':
@@ -79,6 +93,7 @@ export function navigate(route: Route): void {
 export function requiresAuth(route: Route): boolean {
   return (
     route.name === 'books' ||
+    route.name === 'book-search' ||
     route.name === 'book-new' ||
     route.name === 'book-detail' ||
     route.name === 'book-edit'
