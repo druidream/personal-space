@@ -1098,6 +1098,36 @@ textarea:focus {
   margin-top: 36px;
 }
 
+.thought-day-nav {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 28px;
+}
+
+.thought-day-nav .thought-day-label {
+  display: inline;
+  margin-right: 12px;
+}
+
+.thought-day-count {
+  display: inline;
+  margin: 0;
+  color: var(--muted);
+  font: 12px var(--mono);
+}
+
+.thought-day-nav a {
+  color: var(--muted);
+  font: 12px var(--mono);
+  text-decoration: none;
+}
+
+.thought-day-nav a:hover {
+  color: var(--ink);
+}
+
 .thought-day-label {
   margin: 0;
   font-size: 22px;
@@ -1306,7 +1336,19 @@ textarea:focus {
 .thought-heat {
   width: 10px;
   height: 10px;
+  border: 0;
+  padding: 0;
   background: color-mix(in srgb, var(--sage) 14%, var(--paper));
+}
+
+button.thought-heat {
+  display: block;
+  cursor: pointer;
+}
+
+button.thought-heat.is-selected {
+  outline: 1px solid var(--ink);
+  outline-offset: 1px;
 }
 
 .thought-heat-1 {

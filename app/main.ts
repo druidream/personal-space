@@ -34,7 +34,7 @@ async function viewFor(route: Route, session: Session | null): Promise<View> {
 
   switch (route.name) {
     case 'home':
-      return renderHomePage(Boolean(session), route.query)
+      return renderHomePage(Boolean(session), route.query, route.day)
     case 'books':
       return renderBooksPage(route.status)
     case 'book-search':

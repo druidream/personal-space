@@ -1,3 +1,4 @@
+import { localDayRange } from '../models/thoughtActivity.ts'
 import {
   THOUGHT_LIST_LIMIT,
   type Thought,
@@ -41,6 +42,41 @@ export async function listThoughtCreatedAts(): Promise<string[]> {
 
     if (rows.length < CREATED_AT_PAGE_SIZE) {
       return createdAts
+    }
+
+    from += CREATED_AT_PAGE_SIZE
+  }
+}
+
+/** Every thought from one local calendar day, newest first. Not limited to the home list. */
+export async function listThoughtsOnLocalDay(day: string): Promise<Thought[]> {
+  const range = localDayRange(day)
+  if (!range) {
+    return []
+  }
+
+  const thoughts: Thought[] = []
+  let from = 0
+
+  while (true) {
+    const { data, error } = await getSupabase()
+      .from(TABLE)
+      .select('*')
+      .gte('created_at', range.start)
+      .lt('created_at', range.end)
+      .order('created_at', { ascending: false })
+      .order('id', { ascending: false })
+      .range(from, from + CREATED_AT_PAGE_SIZE - 1)
+
+    if (error) {
+      throw error
+    }
+
+    const rows = data ?? []
+    thoughts.push(...rows)
+
+    if (rows.length < CREATED_AT_PAGE_SIZE) {
+      return thoughts
     }
 
     from += CREATED_AT_PAGE_SIZE

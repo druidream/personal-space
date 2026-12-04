@@ -3,7 +3,7 @@ import { thoughtActivityMarkup } from '../components/thoughtActivity.ts'
 import { notice, type View } from '../components/layout.ts'
 import { site } from '../content/site.ts'
 import { errorMessage, escapeHtml } from '../lib/html.ts'
-import { summarizeThoughtActivity } from '../models/thoughtActivity.ts'
+import { parseLocalDayKey, summarizeThoughtActivity } from '../models/thoughtActivity.ts'
 import {
   THOUGHT_REVIEW_MODES,
   chatGptHref,
@@ -26,6 +26,7 @@ import {
   deleteThought,
   listRecentThoughts,
   listThoughtCreatedAts,
+  listThoughtsOnLocalDay,
   searchThoughts,
   updateThought,
   updateThoughtVersions,
@@ -167,7 +168,11 @@ function thoughtMarkup(thought: Thought, query: string | null): string {
   `
 }
 
-function thoughtList(thoughts: Thought[], query: string | null): string {
+function thoughtList(thoughts: Thought[], query: string | null, showDayLabels = true): string {
+  if (!showDayLabels) {
+    return thoughts.map((thought) => thoughtMarkup(thought, query)).join('')
+  }
+
   const groups: { label: string; items: Thought[] }[] = []
 
   for (const thought of thoughts) {
@@ -203,9 +208,24 @@ function showStatus(element: Element | null, message: string): void {
   element.textContent = message
 }
 
+function daySelection(day: string, count: number): string {
+  const noun = count === 1 ? 'thought' : 'thoughts'
+  const label = dayLabel(new Date(`${day}T12:00:00`).toISOString())
+  return `
+    <div class="thought-day-nav">
+      <div>
+        <h2 class="thought-day-label">${escapeHtml(label)}</h2>
+        <p class="thought-day-count">${count} ${noun}</p>
+      </div>
+      <a href="${href({ name: 'home', query: null, day: null })}">Timeline</a>
+    </div>
+  `
+}
+
 export async function renderHomePage(
   isSignedIn: boolean,
   query: string | null,
+  day: string | null,
 ): Promise<View> {
   if (!isSignedIn) {
     const intro = site.introduction
@@ -227,17 +247,34 @@ export async function renderHomePage(
     }
   }
 
-  const searchValue = query ?? ''
+  const selectedDay = day && parseLocalDayKey(day) ? day : null
+  const searchValue = selectedDay ? '' : (query ?? '')
 
   try {
     const [thoughts, createdAts] = await Promise.all([
-      query ? searchThoughts(query) : listRecentThoughts(),
+      selectedDay
+        ? listThoughtsOnLocalDay(selectedDay)
+        : query
+          ? searchThoughts(query)
+          : listRecentThoughts(),
       listThoughtCreatedAts(),
     ])
-    const activity = thoughtActivityMarkup(summarizeThoughtActivity(createdAts))
+    const activity = thoughtActivityMarkup(
+      summarizeThoughtActivity(createdAts),
+      selectedDay,
+    )
 
-    const results =
-      thoughts.length > 0
+    const results = selectedDay
+      ? `${daySelection(selectedDay, thoughts.length)}${
+          thoughts.length > 0
+            ? thoughtList(thoughts, null, false)
+            : emptyState({
+                eyebrow: 'That day',
+                title: 'Nothing written.',
+                description: 'The timeline shows the latest thoughts.',
+              })
+        }`
+      : thoughts.length > 0
         ? thoughtList(thoughts, query)
         : query
           ? emptyState({
@@ -287,7 +324,7 @@ export async function renderHomePage(
           event.preventDefault()
           const data = new FormData(searchForm)
           const nextQuery = String(data.get('q') ?? '').trim()
-          navigate({ name: 'home', query: nextQuery || null })
+          navigate({ name: 'home', query: nextQuery || null, day: null })
         })
 
         const composeForm = root.querySelector<HTMLFormElement>('[data-thought-compose]')
@@ -329,6 +366,20 @@ export async function renderHomePage(
                 submit.disabled = false
               }
             })
+        })
+
+        root.querySelectorAll<HTMLButtonElement>('[data-day]').forEach((button) => {
+          button.addEventListener('click', () => {
+            const next = button.dataset.day
+            if (!next) {
+              return
+            }
+            navigate({
+              name: 'home',
+              query: null,
+              day: next === selectedDay ? null : next,
+            })
+          })
         })
 
         root.querySelectorAll<HTMLElement>('[data-thought-id]').forEach((article) => {

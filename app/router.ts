@@ -1,7 +1,8 @@
 import { isBookStatus, type BookStatus } from './models/book.ts'
+import { parseLocalDayKey } from './models/thoughtActivity.ts'
 
 export type Route =
-  | { name: 'home'; query: string | null }
+  | { name: 'home'; query: string | null; day: string | null }
   | { name: 'books'; status: BookStatus | null }
   | { name: 'book-search'; isbn?: string | null }
   | { name: 'book-new'; isbn?: string | null }
@@ -20,8 +21,10 @@ export function parseRoute(hash: string): Route {
     statusParam && isBookStatus(statusParam) ? statusParam : null
 
   if (path === '/') {
-    const query = url.searchParams.get('q')?.trim() || null
-    return { name: 'home', query }
+    const dayParam = url.searchParams.get('d')?.trim() || null
+    const day = dayParam && parseLocalDayKey(dayParam) ? dayParam : null
+    const query = day ? null : url.searchParams.get('q')?.trim() || null
+    return { name: 'home', query, day }
   }
 
   if (path === '/books') {
@@ -59,9 +62,10 @@ export function parseRoute(hash: string): Route {
 export function href(route: Route): string {
   switch (route.name) {
     case 'home':
-      return route.query
-        ? `#/?q=${encodeURIComponent(route.query)}`
-        : '#/'
+      if (route.day) {
+        return `#/?d=${route.day}`
+      }
+      return route.query ? `#/?q=${encodeURIComponent(route.query)}` : '#/'
     case 'books': {
       if (route.status) {
         return `#/books?status=${route.status}`

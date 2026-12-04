@@ -36,7 +36,7 @@ export function renderShell(options: {
   return `
     <div class="app-shell">
       <header class="site-header">
-        <a class="wordmark" href="${href({ name: 'home', query: null })}" aria-label="${escapeHtml(site.title)} home">
+        <a class="wordmark" href="${href({ name: 'home', query: null, day: null })}" aria-label="${escapeHtml(site.title)} home">
           <span class="wordmark-symbol" aria-hidden="true">◒</span>
           <span>personal space</span>
         </a>
@@ -51,7 +51,7 @@ export function renderShell(options: {
           <span></span>
         </button>
         <nav class="site-nav" data-site-nav>
-          <a href="${href({ name: 'home', query: null })}" ${route.name === 'home' ? 'aria-current="page"' : ''}>Home</a>
+          <a href="${href({ name: 'home', query: null, day: null })}" ${route.name === 'home' ? 'aria-current="page"' : ''}>Home</a>
           <a href="${href({ name: 'books', status: null })}" ${booksActive ? 'aria-current="page"' : ''}>Books</a>
           ${authAction}
         </nav>

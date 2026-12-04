@@ -1,6 +1,7 @@
 import { escapeHtml } from '../lib/html.ts'
 import {
   heatLevel,
+  localDayKey,
   type ThoughtActivity,
   type ThoughtDayCount,
 } from '../models/thoughtActivity.ts'
@@ -8,7 +9,10 @@ import {
 const monthFormat = new Intl.DateTimeFormat('en', { month: 'short' })
 const dayFormat = new Intl.DateTimeFormat('en', { dateStyle: 'medium' })
 
-export function thoughtActivityMarkup(activity: ThoughtActivity): string {
+export function thoughtActivityMarkup(
+  activity: ThoughtActivity,
+  selectedDay: string | null = null,
+): string {
   const shown = activity.weeks.reduce(
     (sum, week) => sum + week.reduce((weekSum, day) => weekSum + day.count, 0),
     0,
@@ -22,14 +26,14 @@ export function thoughtActivityMarkup(activity: ThoughtActivity): string {
         ${stat(activity.longestStreak, 'Longest streak')}
         ${stat(activity.total, 'Total thoughts')}
       </div>
-      <div class="thought-heatmap" role="img" aria-label="${escapeHtml(summary)}">
+      <div class="thought-heatmap" role="group" aria-label="${escapeHtml(summary)}">
         <div class="thought-heatmap-months" aria-hidden="true">${monthLabels(activity.weeks)}</div>
         <div class="thought-heatmap-body">
           <div class="thought-heatmap-dow" aria-hidden="true">
             <span></span><span>M</span><span></span><span>W</span><span></span><span>F</span><span></span>
           </div>
           <div class="thought-heatmap-grid">
-            ${activity.weeks.map((week) => week.map((day) => cell(day)).join('')).join('')}
+            ${activity.weeks.map((week) => week.map((day) => cell(day, selectedDay)).join('')).join('')}
           </div>
         </div>
         <div class="thought-heatmap-legend" aria-hidden="true">
@@ -70,9 +74,11 @@ function monthLabels(weeks: ThoughtDayCount[][]): string {
     .join('')
 }
 
-function cell(day: ThoughtDayCount): string {
+function cell(day: ThoughtDayCount, selectedDay: string | null): string {
   const count = day.count
   const noun = count === 1 ? 'thought' : 'thoughts'
+  const key = localDayKey(day.date)
   const label = `${dayFormat.format(day.date)}: ${count} ${noun}`
-  return `<span class="thought-heat thought-heat-${heatLevel(count)}" title="${escapeHtml(label)}"></span>`
+  const selected = key === selectedDay
+  return `<button type="button" class="thought-heat thought-heat-${heatLevel(count)}${selected ? ' is-selected' : ''}" data-day="${key}" aria-pressed="${selected}" title="${escapeHtml(label)}"></button>`
 }
