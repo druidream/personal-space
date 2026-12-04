@@ -4,7 +4,16 @@ import { notice, type View } from '../components/layout.ts'
 import { site } from '../content/site.ts'
 import { errorMessage, escapeHtml } from '../lib/html.ts'
 import { summarizeThoughtActivity } from '../models/thoughtActivity.ts'
-import type { Thought } from '../models/thought.ts'
+import {
+  THOUGHT_LANGUAGES,
+  isThoughtLanguage,
+  languageToShow,
+  parseThoughtVersions,
+  thoughtLanguageLabel,
+  type Thought,
+  type ThoughtLanguage,
+  type ThoughtVersions,
+} from '../models/thought.ts'
 import {
   createThought,
   deleteThought,
@@ -12,6 +21,7 @@ import {
   listThoughtCreatedAts,
   searchThoughts,
   updateThought,
+  updateThoughtVersions,
 } from '../repositories/thoughtRepository.ts'
 import { href, navigate } from '../router.ts'
 
@@ -62,14 +72,46 @@ function timeLabel(iso: string): string {
   }).format(new Date(iso))
 }
 
-function thoughtMarkup(thought: Thought): string {
+const rememberedLanguage = new Map<string, ThoughtLanguage | ''>()
+const thoughtCopies = new Map<string, { body: string; versions: ThoughtVersions }>()
+
+function thoughtMarkup(thought: Thought, query: string | null): string {
+  const versions = parseThoughtVersions(thought.versions)
+  thoughtCopies.set(thought.id, { body: thought.body, versions })
+  const visible = languageToShow(thought.body, versions, query, rememberedLanguage.get(thought.id))
+  const text = visible ? (versions[visible] ?? thought.body) : thought.body
+  const written = THOUGHT_LANGUAGES.filter((language) => versions[language.code])
+  const canAdd = written.length < THOUGHT_LANGUAGES.length
+
+  const languageButtons = written
+    .map(
+      (language) => `
+        <button type="button" data-show-language="${language.code}" aria-pressed="${visible === language.code}">
+          ${escapeHtml(language.label)}
+        </button>
+      `,
+    )
+    .join('')
+
+  const options = THOUGHT_LANGUAGES.filter((language) => !versions[language.code])
+    .map(
+      (language) =>
+        `<option value="${language.code}">${escapeHtml(language.label)}</option>`,
+    )
+    .join('')
+
   return `
-    <article class="thought" data-thought-id="${escapeHtml(thought.id)}">
-      <p class="thought-body">${escapeHtml(thought.body)}</p>
+    <article class="thought" data-thought-id="${escapeHtml(thought.id)}" data-visible-language="${visible ?? ''}">
+      <div class="thought-languages" data-language-count="${written.length}"${written.length === 0 ? ' hidden' : ''}>
+        <button type="button" data-show-language="" aria-pressed="${visible ? 'false' : 'true'}">Original</button>
+        ${languageButtons}
+        <button type="button" data-add-language${canAdd ? '' : ' hidden'}>Add language</button>
+      </div>
+      <p class="thought-body">${escapeHtml(text)}</p>
       <form class="thought-edit" data-thought-edit hidden>
         <label>
           <span class="eyebrow">Edit</span>
-          <textarea name="body" rows="5">${escapeHtml(thought.body)}</textarea>
+          <textarea name="body" rows="5">${escapeHtml(text)}</textarea>
         </label>
         <p class="thought-status" data-edit-status></p>
         <div class="thought-edit-actions">
@@ -77,16 +119,33 @@ function thoughtMarkup(thought: Thought): string {
           <button class="button button-ghost" type="button" data-cancel-edit>Cancel</button>
         </div>
       </form>
+      <form class="thought-language-add" data-thought-language-add hidden>
+        <label>
+          <span class="eyebrow">Language</span>
+          <select name="language">${options}</select>
+        </label>
+        <label>
+          <span class="eyebrow">Version</span>
+          <textarea name="body" rows="5"></textarea>
+        </label>
+        <p class="thought-status" data-add-status></p>
+        <div class="thought-edit-actions">
+          <button class="button" type="submit">Save</button>
+          <button class="button button-ghost" type="button" data-cancel-add>Cancel</button>
+        </div>
+      </form>
       <div class="thought-meta">
         <time datetime="${escapeHtml(thought.created_at)}">${escapeHtml(timeLabel(thought.created_at))}</time>
         <button type="button" data-edit>Edit</button>
+        <button type="button" data-remove-language${visible ? '' : ' hidden'}>Remove language</button>
+        <button type="button" data-add-language${written.length === 0 && canAdd ? '' : ' hidden'}>Add language</button>
         <button type="button" data-delete>Delete</button>
       </div>
     </article>
   `
 }
 
-function thoughtList(thoughts: Thought[]): string {
+function thoughtList(thoughts: Thought[], query: string | null): string {
   const groups: { label: string; items: Thought[] }[] = []
 
   for (const thought of thoughts) {
@@ -104,7 +163,7 @@ function thoughtList(thoughts: Thought[]): string {
       (group) => `
         <section class="thought-day">
           <h2 class="thought-day-label">${escapeHtml(group.label)}</h2>
-          ${group.items.map((thought) => thoughtMarkup(thought)).join('')}
+          ${group.items.map((thought) => thoughtMarkup(thought, query)).join('')}
         </section>
       `,
     )
@@ -157,7 +216,7 @@ export async function renderHomePage(
 
     const results =
       thoughts.length > 0
-        ? thoughtList(thoughts)
+        ? thoughtList(thoughts, query)
         : query
           ? emptyState({
               eyebrow: 'Search',
@@ -256,22 +315,134 @@ export async function renderHomePage(
             return
           }
 
+          const copy = thoughtCopies.get(id)
           const body = article.querySelector<HTMLElement>('.thought-body')
           const meta = article.querySelector<HTMLElement>('.thought-meta')
+          const languages = article.querySelector<HTMLElement>('.thought-languages')
           const editForm = article.querySelector<HTMLFormElement>('[data-thought-edit]')
           const editStatus = article.querySelector('[data-edit-status]')
           const editBody = editForm?.querySelector<HTMLTextAreaElement>('textarea')
+          const addForm = article.querySelector<HTMLFormElement>('[data-thought-language-add]')
+          const addStatus = article.querySelector('[data-add-status]')
+          const addBody = addForm?.querySelector<HTMLTextAreaElement>('textarea')
+          const removeButton = article.querySelector<HTMLButtonElement>('[data-remove-language]')
+          const languageCount = Number(languages?.dataset.languageCount ?? '0')
 
-          const setEditing = (editing: boolean) => {
-            body?.toggleAttribute('hidden', editing)
-            meta?.toggleAttribute('hidden', editing)
-            editForm?.toggleAttribute('hidden', !editing)
-            if (editing) {
-              editBody?.focus()
-            }
+          const setReading = () => {
+            body?.toggleAttribute('hidden', false)
+            meta?.toggleAttribute('hidden', false)
+            languages?.toggleAttribute('hidden', languageCount === 0)
+            editForm?.toggleAttribute('hidden', true)
+            addForm?.toggleAttribute('hidden', true)
           }
 
+          const setEditing = (editing: boolean) => {
+            if (!editing) {
+              setReading()
+              return
+            }
+            body?.toggleAttribute('hidden', true)
+            meta?.toggleAttribute('hidden', true)
+            languages?.toggleAttribute('hidden', true)
+            addForm?.toggleAttribute('hidden', true)
+            editForm?.toggleAttribute('hidden', false)
+            editBody?.focus()
+          }
+
+          const setAdding = (adding: boolean) => {
+            if (!adding) {
+              setReading()
+              return
+            }
+            body?.toggleAttribute('hidden', true)
+            meta?.toggleAttribute('hidden', true)
+            languages?.toggleAttribute('hidden', true)
+            editForm?.toggleAttribute('hidden', true)
+            addForm?.toggleAttribute('hidden', false)
+            addBody?.focus()
+          }
+
+          const showLanguage = (code: ThoughtLanguage | null) => {
+            const versions = copy?.versions ?? {}
+            const text = code ? (versions[code] ?? copy?.body ?? '') : (copy?.body ?? '')
+            if (body) {
+              body.textContent = text
+            }
+            if (editBody) {
+              editBody.value = text
+            }
+            article.dataset.visibleLanguage = code ?? ''
+            rememberedLanguage.set(id, code ?? '')
+            removeButton?.toggleAttribute('hidden', !code)
+            article.querySelectorAll<HTMLButtonElement>('[data-show-language]').forEach((button) => {
+              button.setAttribute('aria-pressed', String((button.dataset.showLanguage ?? '') === (code ?? '')))
+            })
+          }
+
+          article.querySelectorAll<HTMLButtonElement>('[data-show-language]').forEach((button) => {
+            button.addEventListener('click', () => {
+              const code = button.dataset.showLanguage ?? ''
+              showLanguage(code && isThoughtLanguage(code) ? code : null)
+            })
+          })
+
+          article.querySelectorAll<HTMLButtonElement>('[data-add-language]').forEach((button) => {
+            button.addEventListener('click', () => {
+              setAdding(true)
+            })
+          })
+
+          article.querySelector('[data-cancel-add]')?.addEventListener('click', () => {
+            showStatus(addStatus, '')
+            setAdding(false)
+          })
+
+          addBody?.addEventListener('keydown', (event) => {
+            if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+              event.preventDefault()
+              addForm?.requestSubmit()
+            }
+          })
+
+          addForm?.addEventListener('submit', (event) => {
+            event.preventDefault()
+            if (!addForm || !addBody || !copy) {
+              return
+            }
+            const data = new FormData(addForm)
+            const code = String(data.get('language') ?? '')
+            if (!isThoughtLanguage(code) || copy.versions[code]) {
+              showStatus(addStatus, 'Choose a language.')
+              return
+            }
+            if (!addBody.value.trim()) {
+              showStatus(addStatus, 'Write something first.')
+              return
+            }
+
+            const submit = addForm.querySelector<HTMLButtonElement>('button[type="submit"]')
+            if (submit) {
+              submit.disabled = true
+            }
+            showStatus(addStatus, '')
+
+            void updateThoughtVersions(id, { ...copy.versions, [code]: addBody.value.trim() })
+              .then(() => {
+                rememberedLanguage.set(id, code)
+                reloadPage()
+              })
+              .catch((error: unknown) => {
+                showStatus(addStatus, errorMessage(error))
+                if (submit) {
+                  submit.disabled = false
+                }
+              })
+          })
+
           article.querySelector('[data-edit]')?.addEventListener('click', () => {
+            if (editBody && body) {
+              editBody.value = body.textContent ?? ''
+            }
             setEditing(true)
           })
 
@@ -292,7 +463,7 @@ export async function renderHomePage(
 
           editForm?.addEventListener('submit', (event) => {
             event.preventDefault()
-            if (!editBody) {
+            if (!editBody || !copy) {
               return
             }
             if (!editBody.value.trim()) {
@@ -304,9 +475,20 @@ export async function renderHomePage(
             if (submit) {
               submit.disabled = true
             }
+            showStatus(editStatus, '')
 
-            void updateThought(id, editBody.value)
+            const visible = article.dataset.visibleLanguage ?? ''
+            const save =
+              visible && isThoughtLanguage(visible)
+                ? updateThoughtVersions(id, {
+                    ...copy.versions,
+                    [visible]: editBody.value.trim(),
+                  })
+                : updateThought(id, editBody.value)
+
+            void save
               .then(() => {
+                rememberedLanguage.set(id, visible && isThoughtLanguage(visible) ? visible : '')
                 reloadPage()
               })
               .catch((error: unknown) => {
@@ -314,6 +496,27 @@ export async function renderHomePage(
                 if (submit) {
                   submit.disabled = false
                 }
+              })
+          })
+
+          removeButton?.addEventListener('click', () => {
+            const visible = article.dataset.visibleLanguage ?? ''
+            if (!copy || !isThoughtLanguage(visible)) {
+              return
+            }
+            const label = thoughtLanguageLabel(visible)
+            if (!window.confirm(`Remove the ${label} version?`)) {
+              return
+            }
+            const next = { ...copy.versions }
+            delete next[visible]
+            void updateThoughtVersions(id, next)
+              .then(() => {
+                rememberedLanguage.set(id, '')
+                reloadPage()
+              })
+              .catch((error: unknown) => {
+                showStatus(composeStatus, errorMessage(error))
               })
           })
 

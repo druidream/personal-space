@@ -146,6 +146,7 @@ export type Database = {
           created_at: string
           id: string
           updated_at: string
+          versions: Json
         }
         ComputedFields: never
         Insert: {
@@ -153,12 +154,14 @@ export type Database = {
           created_at?: string
           id?: string
           updated_at?: string
+          versions?: Json
         }
         Update: {
           body?: string
           created_at?: string
           id?: string
           updated_at?: string
+          versions?: Json
         }
         Relationships: []
       }
@@ -174,6 +177,7 @@ export type Database = {
           created_at: string
           id: string
           updated_at: string
+          versions: Json
         }[]
         SetofOptions: {
           from: "*"

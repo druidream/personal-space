@@ -1,4 +1,8 @@
-import { THOUGHT_LIST_LIMIT, type Thought } from '../models/thought.ts'
+import {
+  THOUGHT_LIST_LIMIT,
+  type Thought,
+  type ThoughtVersions,
+} from '../models/thought.ts'
 import { getSupabase } from '../services/supabase.ts'
 
 const TABLE = 'thoughts'
@@ -79,6 +83,24 @@ export async function createThought(body: string): Promise<Thought> {
   const { data, error } = await getSupabase()
     .from(TABLE)
     .insert({ body: trimmedBody(body) })
+    .select('*')
+    .single()
+
+  if (error) {
+    throw error
+  }
+
+  return data
+}
+
+export async function updateThoughtVersions(
+  id: string,
+  versions: ThoughtVersions,
+): Promise<Thought> {
+  const { data, error } = await getSupabase()
+    .from(TABLE)
+    .update({ versions })
+    .eq('id', id)
     .select('*')
     .single()
 
