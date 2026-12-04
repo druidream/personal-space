@@ -113,6 +113,25 @@ export async function listThoughtsOnLocalDay(day: string): Promise<Thought[]> {
   }
 }
 
+export async function listThoughtsByIds(
+  ids: string[],
+): Promise<Pick<Thought, 'id' | 'body' | 'versions' | 'created_at'>[]> {
+  if (ids.length === 0) {
+    return []
+  }
+
+  const { data, error } = await getSupabase()
+    .from(TABLE)
+    .select('id, body, versions, created_at')
+    .in('id', ids)
+
+  if (error) {
+    throw error
+  }
+
+  return data ?? []
+}
+
 export async function listRecentThoughts(): Promise<Thought[]> {
   const { data, error } = await getSupabase()
     .from(TABLE)

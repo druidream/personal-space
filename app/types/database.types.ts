@@ -140,6 +140,40 @@ export type Database = {
         }
         Relationships: []
       }
+      thought_links: {
+        Row: {
+          created_at: string
+          thought_a: string
+          thought_b: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          thought_a: string
+          thought_b: string
+        }
+        Update: {
+          created_at?: string
+          thought_a?: string
+          thought_b?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "thought_links_thought_a_fkey"
+            columns: ["thought_a"]
+            isOneToOne: false
+            referencedRelation: "thoughts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "thought_links_thought_b_fkey"
+            columns: ["thought_b"]
+            isOneToOne: false
+            referencedRelation: "thoughts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       thoughts: {
         Row: {
           body: string
@@ -185,6 +219,10 @@ export type Database = {
           isOneToOne: false
           isSetofReturn: true
         }
+      }
+      thought_versions_valid: {
+        Args: { versions: Json }
+        Returns: boolean
       }
     }
     Enums: {
