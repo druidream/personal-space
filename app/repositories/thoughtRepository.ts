@@ -11,6 +11,38 @@ function trimmedBody(body: string): string {
   return trimmed
 }
 
+const CREATED_AT_PAGE_SIZE = 1000
+
+/** Every thought timestamp, in pages, so activity is not limited to the home list. */
+export async function listThoughtCreatedAts(): Promise<string[]> {
+  const createdAts: string[] = []
+  let from = 0
+
+  while (true) {
+    const { data, error } = await getSupabase()
+      .from(TABLE)
+      .select('created_at')
+      .order('created_at', { ascending: true })
+      .order('id', { ascending: true })
+      .range(from, from + CREATED_AT_PAGE_SIZE - 1)
+
+    if (error) {
+      throw error
+    }
+
+    const rows = data ?? []
+    for (const row of rows) {
+      createdAts.push(row.created_at)
+    }
+
+    if (rows.length < CREATED_AT_PAGE_SIZE) {
+      return createdAts
+    }
+
+    from += CREATED_AT_PAGE_SIZE
+  }
+}
+
 export async function listRecentThoughts(): Promise<Thought[]> {
   const { data, error } = await getSupabase()
     .from(TABLE)

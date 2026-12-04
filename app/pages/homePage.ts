@@ -1,12 +1,15 @@
 import { emptyState } from '../components/emptyState.ts'
+import { thoughtActivityMarkup } from '../components/thoughtActivity.ts'
 import { notice, type View } from '../components/layout.ts'
 import { site } from '../content/site.ts'
 import { errorMessage, escapeHtml } from '../lib/html.ts'
+import { summarizeThoughtActivity } from '../models/thoughtActivity.ts'
 import type { Thought } from '../models/thought.ts'
 import {
   createThought,
   deleteThought,
   listRecentThoughts,
+  listThoughtCreatedAts,
   searchThoughts,
   updateThought,
 } from '../repositories/thoughtRepository.ts'
@@ -146,9 +149,11 @@ export async function renderHomePage(
   const searchValue = query ?? ''
 
   try {
-    const thoughts = query
-      ? await searchThoughts(query)
-      : await listRecentThoughts()
+    const [thoughts, createdAts] = await Promise.all([
+      query ? searchThoughts(query) : listRecentThoughts(),
+      listThoughtCreatedAts(),
+    ])
+    const activity = thoughtActivityMarkup(summarizeThoughtActivity(createdAts))
 
     const results =
       thoughts.length > 0
@@ -191,6 +196,7 @@ export async function renderHomePage(
               <button class="button" type="submit">Save</button>
             </div>
           </form>
+          ${activity}
           <div class="thought-list">${results}</div>
         </div>
       `,
