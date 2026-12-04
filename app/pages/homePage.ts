@@ -1,5 +1,11 @@
 import { emptyState } from '../components/emptyState.ts'
 import { thoughtActivityMarkup } from '../components/thoughtActivity.ts'
+import {
+  bindThoughtConnections,
+  linksUnavailable,
+  thoughtLinksMarkup,
+  type ThoughtConnectionView,
+} from '../components/thoughtConnections.ts'
 import { notice, type View } from '../components/layout.ts'
 import { site } from '../content/site.ts'
 import { errorMessage, escapeHtml } from '../lib/html.ts'
@@ -23,11 +29,13 @@ import {
   type ThoughtLanguage,
   type ThoughtVersions,
 } from '../models/thought.ts'
+import { listThoughtLinks } from '../repositories/thoughtLinkRepository.ts'
 import {
   createThought,
   deleteThought,
   listRecentThoughts,
   listThoughtCreatedAts,
+  listThoughtsByIds,
   listThoughtsOnLocalDay,
   searchThoughts,
   updateThought,
@@ -101,7 +109,11 @@ function clearWritingDraft(): void {
   document.body.classList.remove('is-writing')
 }
 
-function thoughtMarkup(thought: Thought, query: string | null): string {
+function thoughtMarkup(
+  thought: Thought,
+  query: string | null,
+  connections: ThoughtConnectionView[] | null,
+): string {
   const versions = parseThoughtVersions(thought.versions)
   thoughtCopies.set(thought.id, { body: thought.body, versions })
   const visible = languageToShow(thought.body, versions, query, rememberedLanguage.get(thought.id))
@@ -161,7 +173,8 @@ function thoughtMarkup(thought: Thought, query: string | null): string {
           <button class="button button-ghost" type="button" data-cancel-add>Cancel</button>
           <button class="button button-ghost" type="button" data-focus>Focus</button>
         </div>
-      </form>
+        </form>
+      ${connections ? thoughtLinksMarkup(connections) : ''}
       <div class="thought-meta">
         <time datetime="${escapeHtml(thought.created_at)}">${escapeHtml(timeLabel(thought.created_at))}</time>
         <button type="button" data-edit>Edit</button>
@@ -188,9 +201,21 @@ function thoughtMarkup(thought: Thought, query: string | null): string {
   `
 }
 
-function thoughtList(thoughts: Thought[], query: string | null, showDayLabels = true): string {
+function thoughtList(
+  thoughts: Thought[],
+  query: string | null,
+  showDayLabels = true,
+  connections: Map<string, ThoughtConnectionView[]> | null = null,
+): string {
+  const markup = (thought: Thought) =>
+    thoughtMarkup(
+      thought,
+      query,
+      connections ? (connections.get(thought.id) ?? []) : null,
+    )
+
   if (!showDayLabels) {
-    return thoughts.map((thought) => thoughtMarkup(thought, query)).join('')
+    return thoughts.map((thought) => markup(thought)).join('')
   }
 
   const groups: { label: string; items: Thought[] }[] = []
@@ -210,7 +235,7 @@ function thoughtList(thoughts: Thought[], query: string | null, showDayLabels = 
       (group) => `
         <section class="thought-day">
           <h2 class="thought-day-label">${escapeHtml(group.label)}</h2>
-          ${group.items.map((thought) => thoughtMarkup(thought, query)).join('')}
+          ${group.items.map((thought) => markup(thought)).join('')}
         </section>
       `,
     )
@@ -219,6 +244,69 @@ function thoughtList(thoughts: Thought[], query: string | null, showDayLabels = 
 
 function reloadPage(): void {
   window.dispatchEvent(new HashChangeEvent('hashchange'))
+}
+
+async function loadConnections(
+  thoughts: Thought[],
+): Promise<Map<string, ThoughtConnectionView[]> | null> {
+  if (thoughts.length === 0) {
+    return new Map()
+  }
+
+  try {
+    const links = await listThoughtLinks(thoughts.map((thought) => thought.id))
+    const known = new Map<string, Pick<Thought, 'id' | 'body' | 'versions' | 'created_at'>>(
+      thoughts.map((thought) => [thought.id, thought]),
+    )
+    const missing = new Set<string>()
+    for (const link of links) {
+      if (!known.has(link.thought_a)) {
+        missing.add(link.thought_a)
+      }
+      if (!known.has(link.thought_b)) {
+        missing.add(link.thought_b)
+      }
+    }
+    if (missing.size > 0) {
+      for (const thought of await listThoughtsByIds([...missing])) {
+        known.set(thought.id, thought)
+      }
+    }
+
+    const byThought = new Map<string, ThoughtConnectionView[]>(
+      thoughts.map((thought) => [thought.id, []]),
+    )
+    for (const link of links) {
+      for (const id of [link.thought_a, link.thought_b]) {
+        const views = byThought.get(id)
+        if (!views) {
+          continue
+        }
+        const otherId = id === link.thought_a ? link.thought_b : link.thought_a
+        const other = known.get(otherId)
+        if (!other) {
+          continue
+        }
+        views.push({
+          id: other.id,
+          body: other.body,
+          versions: parseThoughtVersions(other.versions),
+          createdAt: other.created_at,
+          timeLabel: timeLabel(other.created_at),
+          linkedAt: link.created_at,
+        })
+      }
+    }
+    for (const views of byThought.values()) {
+      views.sort((left, right) => right.linkedAt.localeCompare(left.linkedAt) || left.id.localeCompare(right.id))
+    }
+    return byThought
+  } catch (error) {
+    if (linksUnavailable(error)) {
+      return null
+    }
+    throw error
+  }
 }
 
 function showStatus(element: Element | null, message: string): void {
@@ -279,6 +367,7 @@ export async function renderHomePage(
           : listRecentThoughts(),
       listThoughtCreatedAts(),
     ])
+    const connections = await loadConnections(thoughts)
     const activity = thoughtActivityMarkup(
       summarizeThoughtActivity(createdAts),
       selectedDay,
@@ -287,7 +376,7 @@ export async function renderHomePage(
     const results = selectedDay
       ? `${daySelection(selectedDay, thoughts.length)}${
           thoughts.length > 0
-            ? thoughtList(thoughts, null, false)
+            ? thoughtList(thoughts, null, false, connections)
             : emptyState({
                 eyebrow: 'That day',
                 title: 'Nothing written.',
@@ -295,7 +384,7 @@ export async function renderHomePage(
               })
         }`
       : thoughts.length > 0
-        ? thoughtList(thoughts, query)
+        ? thoughtList(thoughts, query, true, connections)
         : query
           ? emptyState({
               eyebrow: 'Search',
@@ -356,6 +445,7 @@ export async function renderHomePage(
         </div>
       `,
       bind(root) {
+        bindThoughtConnections(root, reloadPage)
         const searchForm = root.querySelector<HTMLFormElement>('[data-thought-search]')
         searchForm?.addEventListener('submit', (event) => {
           event.preventDefault()
@@ -703,12 +793,14 @@ export async function renderHomePage(
           const reviewStatus = article.querySelector<HTMLElement>('[data-review-status]')
           const reviewOpen = article.querySelector<HTMLAnchorElement>('[data-review-open]')
           const languageCount = Number(languages?.dataset.languageCount ?? '0')
+          const links = article.querySelector<HTMLElement>('[data-thought-links]')
           let reviewPromptText = ''
 
           const setReading = () => {
             body?.toggleAttribute('hidden', false)
             meta?.toggleAttribute('hidden', false)
             languages?.toggleAttribute('hidden', languageCount === 0)
+            links?.toggleAttribute('hidden', false)
             editForm?.toggleAttribute('hidden', true)
             addForm?.toggleAttribute('hidden', true)
           }
@@ -727,6 +819,7 @@ export async function renderHomePage(
             body?.toggleAttribute('hidden', true)
             meta?.toggleAttribute('hidden', true)
             languages?.toggleAttribute('hidden', true)
+            links?.toggleAttribute('hidden', true)
             addForm?.toggleAttribute('hidden', true)
             editForm?.toggleAttribute('hidden', false)
             editBody?.focus()
@@ -741,6 +834,7 @@ export async function renderHomePage(
             body?.toggleAttribute('hidden', true)
             meta?.toggleAttribute('hidden', true)
             languages?.toggleAttribute('hidden', true)
+            links?.toggleAttribute('hidden', true)
             editForm?.toggleAttribute('hidden', true)
             addForm?.toggleAttribute('hidden', false)
             addBody?.focus()

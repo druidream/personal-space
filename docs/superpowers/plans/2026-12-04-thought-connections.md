@@ -13,7 +13,7 @@
 ## Global Constraints
 
 - Each thought stays an independent, equal row. No `parent_id`, no hierarchy, no link stored on `thoughts`.
-- A connection is untyped and bidirectional. No kind, label, direction, or `user_id` column.
+- A connection is untyped and bidirectional for this pre-MVP. No kind, label, direction, or `user_id` column. That is a current choice; a later version may add relationship meaning without making either thought a parent.
 - Connecting an existing thought and writing a new related thought are both supported. The new row uses `createThought`, so Timeline, the heatmap, and writing stats count it through `created_at`, `body`, and `versions` with no special case.
 - Disconnect deletes the edge only. Deleting a thought deletes its edges and leaves the other thought.
 - The entry is one quiet control on the card, under the text. Edit, Delete, Review, language, Focus, the composer, Books, Sky, and Writing stay as they are.
@@ -21,7 +21,7 @@
 - No AI API, no new dependency, no preventive refactor of `homePage.ts` beyond the card hook this feature needs.
 - UI copy is English. Render thought text with `escapeHtml` or `textContent`.
 - Apply the migration to the local database only. `supabase db push`, `--linked` type generation, and remote SQL wait for a separate explicit authorization. Approving this plan is not that authorization.
-- Do not change `.env.local`. The running app points at the remote project, so browser writes cannot pass until that authorization.
+- Do not change `.env.local`. For browser verification, start a separate dev server with `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` already set in the process environment so they point at the local API. Do not insert remote thoughts or links.
 
 ## Review Focus
 
@@ -215,7 +215,7 @@ Always end the block with a text button `Connect`. It is not in the Edit / Revie
 `Connect` reveals one panel and closes any other card's panel:
 
 - Find: `<input type="search" placeholder="Find a thought">`. An empty value shows the first 5 of `listRecentThoughts()` after removing this thought and thoughts already connected. A non-empty value waits 200ms, then uses `searchThoughts` with the same removal. Enter runs the search and does not submit the write form. Choosing a result calls `createThoughtLink` and `reloadPage()`.
-- Write: a textarea with placeholder `A related thought`, plus `Save` and `Cancel`. Save calls `createThought`, then `createThoughtLink` with the source id and the new id, then `reloadPage()`. `reloadPage()` keeps the current hash. An empty body shows `Write something first.` If the thought insert succeeds and the link insert fails, show `Could not connect them.` and leave the new thought in place.
+- Write: a textarea with placeholder `A related thought`, plus `Save` and `Cancel`. Save calls `createThought`, then `createThoughtLink` with the source id and the new id, then `reloadPage()`. `reloadPage()` keeps the current hash. An empty body shows `Write something first.` If the thought insert succeeds and the link insert fails, show `Could not connect them.` and keep that thought id. Another Save links the same thought, or updates it first when the text changed, and does not insert a second thought. Cancel drops the remembered id; the already created thought stays.
 
 Clicking a connection expands it under that line: the same time label the card uses, the full original body, and each saved version in `THOUGHT_LANGUAGES` order with its endonym. Show the `Original` label only when a version exists. `Disconnect` sits under that text, with no confirm dialog, and calls `deleteThoughtLink` then `reloadPage()`.
 
@@ -252,14 +252,14 @@ EOF
 
 Expected: both pass.
 
-- [ ] **Step 2: Confirm the running app's network target**
+- [ ] **Step 2: Verify in a browser pointed at local Supabase**
 
-The dev server still uses the remote URL in `.env.local`. Do not edit that file, do not deploy the migration, and do not insert a remote thought or link.
+Start Vite with the local API URL and anon key in the process environment. Do not edit `.env.local`. Sign in to the local project, connect two thoughts, write a related thought, disconnect without deleting either thought, and confirm a failed link can be retried without a second thought. A thought outside the current list is still readable from the card. The hash stays on `#/`, `#/?d=`, or `#/?q=`.
 
-- [ ] **Step 3: Read the local edge behavior again if the local database is up**
+- [ ] **Step 3: Read the local edge behavior**
 
 Expect one row for both insertion orders, no self-link, both thoughts surviving a disconnect, and one thought surviving deletion of the other.
 
 - [ ] **Step 4: Stop**
 
-Browser verification against the signed-in remote account waits for a separate authorization to apply the migration remotely. Until then, a Connect request would miss `thought_links`. Do not treat that error as success, and do not work around it by writing to the remote project.
+Do not deploy the migration and do not write to the remote project. Remote use waits for a separate authorization. If `thought_links` is absent, the home page still renders the existing timeline without the footnote.

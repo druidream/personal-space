@@ -1077,6 +1077,78 @@ textarea:focus {
   line-height: 1.6;
 }
 
+.thought-links {
+  margin: 2px 0 16px;
+}
+
+.thought-links-label {
+  margin: 0 0 8px;
+  color: var(--muted);
+  font: 12px var(--mono);
+}
+
+.thought-links-list,
+.thought-connect-results {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 10px;
+  padding: 0;
+  list-style: none;
+}
+
+.thought-link,
+.thought-links button[data-connect],
+.thought-links button[data-disconnect] {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--muted);
+  text-align: left;
+}
+
+.thought-link {
+  font-family: var(--serif);
+  font-size: 16px;
+  line-height: 1.45;
+}
+
+.thought-links button[data-connect],
+.thought-links button[data-disconnect] {
+  font: 12px var(--mono);
+}
+
+.thought-link:hover,
+.thought-links button[data-connect]:hover,
+.thought-links button[data-disconnect]:hover {
+  color: var(--ink);
+}
+
+.thought-link-reading {
+  display: grid;
+  gap: 12px;
+  margin: 8px 0 4px;
+}
+
+.thought-link-passage .thought-body {
+  margin: 0;
+}
+
+.thought-connect {
+  display: grid;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.thought-connect textarea {
+  min-height: 0;
+}
+
+.thought-connect-actions {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+
 .thought-compose-actions,
 .thought-edit-actions {
   display: flex;
@@ -1250,6 +1322,9 @@ textarea:focus {
 
 .thought-body[hidden],
 .thought-meta[hidden],
+.thought-links[hidden],
+.thought-connect[hidden],
+.thought-link-reading[hidden],
 .thought-languages[hidden],
 .thought-edit[hidden],
 .thought-language-add[hidden],
