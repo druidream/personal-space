@@ -21,6 +21,11 @@ import {
   type Route,
 } from './router.ts'
 import { subscribeToAuth } from './services/auth.ts'
+import {
+  confirmWritingLeave,
+  releaseWritingIfClean,
+  writingWouldBeLost,
+} from './lib/writingGuard.ts'
 import './style.css'
 
 async function viewFor(route: Route, session: Session | null): Promise<View> {
@@ -59,6 +64,7 @@ export function startApp(root: HTMLElement): void {
 
   const render = async (): Promise<void> => {
     const current = ++generation
+    document.body.classList.remove('is-writing')
     const route = parseRoute(window.location.hash)
     root.innerHTML = renderShell({
       route,
@@ -97,13 +103,32 @@ export function startApp(root: HTMLElement): void {
     }
   }
 
-  window.addEventListener('hashchange', () => {
+  let reverting = false
+  window.addEventListener('hashchange', (event) => {
+    if (reverting) {
+      reverting = false
+      return
+    }
+    if (event.isTrusted) {
+      releaseWritingIfClean()
+      if (!confirmWritingLeave()) {
+        reverting = true
+        history.back()
+        return
+      }
+    }
     void render()
   })
 
   if (!window.location.hash) {
     window.location.hash = '/'
   }
+
+  window.addEventListener('beforeunload', (event) => {
+    if (writingWouldBeLost()) {
+      event.preventDefault()
+    }
+  })
 
   if (hasEnv()) {
     subscribeToAuth((nextSession) => {

@@ -1,6 +1,7 @@
 import type { Session } from '@supabase/supabase-js'
 import { site } from '../content/site.ts'
 import { escapeHtml } from '../lib/html.ts'
+import { confirmWritingLeave, releaseWritingIfClean } from '../lib/writingGuard.ts'
 import { href, type Route } from '../router.ts'
 import { signOut } from '../services/auth.ts'
 
@@ -76,6 +77,10 @@ export function bindShell(root: HTMLElement): void {
 
   const button = root.querySelector('[data-sign-out]')
   button?.addEventListener('click', () => {
+    releaseWritingIfClean()
+    if (!confirmWritingLeave()) {
+      return
+    }
     void signOut().then(() => {
       window.location.hash = '/'
     })

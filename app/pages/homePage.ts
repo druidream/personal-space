@@ -3,7 +3,9 @@ import { thoughtActivityMarkup } from '../components/thoughtActivity.ts'
 import { notice, type View } from '../components/layout.ts'
 import { site } from '../content/site.ts'
 import { errorMessage, escapeHtml } from '../lib/html.ts'
+import { setWritingGuard } from '../lib/writingGuard.ts'
 import { parseLocalDayKey, summarizeThoughtActivity } from '../models/thoughtActivity.ts'
+import { writingCountLabel } from '../models/writingCount.ts'
 import {
   THOUGHT_REVIEW_MODES,
   chatGptHref,
@@ -83,6 +85,22 @@ function timeLabel(iso: string): string {
 const rememberedLanguage = new Map<string, ThoughtLanguage | ''>()
 const thoughtCopies = new Map<string, { body: string; versions: ThoughtVersions }>()
 
+type WritingDraft = {
+  mode: 'compose' | 'edit' | 'add'
+  thoughtId: string | null
+  language: string | null
+  text: string
+  baseline: string
+  focused: boolean
+}
+
+let writingDraft: WritingDraft | null = null
+
+function clearWritingDraft(): void {
+  writingDraft = null
+  document.body.classList.remove('is-writing')
+}
+
 function thoughtMarkup(thought: Thought, query: string | null): string {
   const versions = parseThoughtVersions(thought.versions)
   thoughtCopies.set(thought.id, { body: thought.body, versions })
@@ -125,6 +143,7 @@ function thoughtMarkup(thought: Thought, query: string | null): string {
         <div class="thought-edit-actions">
           <button class="button" type="submit">Save</button>
           <button class="button button-ghost" type="button" data-cancel-edit>Cancel</button>
+          <button class="button button-ghost" type="button" data-focus>Focus</button>
         </div>
       </form>
       <form class="thought-language-add" data-thought-language-add hidden>
@@ -140,6 +159,7 @@ function thoughtMarkup(thought: Thought, query: string | null): string {
         <div class="thought-edit-actions">
           <button class="button" type="submit">Save</button>
           <button class="button button-ghost" type="button" data-cancel-add>Cancel</button>
+          <button class="button button-ghost" type="button" data-focus>Focus</button>
         </div>
       </form>
       <div class="thought-meta">
@@ -312,8 +332,21 @@ export async function renderHomePage(
             <p class="thought-status" data-compose-status></p>
             <div class="thought-compose-actions">
               <button class="button" type="submit">Save</button>
+              <button class="button button-ghost" type="button" data-focus>Focus</button>
             </div>
           </form>
+          <section class="thought-focus" data-thought-focus hidden>
+            <div class="thought-focus-bar">
+              <p class="thought-focus-context" data-focus-context>A thought</p>
+              <p class="thought-focus-count" data-focus-count>0 words</p>
+            </div>
+            <textarea data-focus-body rows="16" placeholder="Write it down." aria-label="Focus writing"></textarea>
+            <p class="thought-status" data-focus-status></p>
+            <div class="thought-focus-actions">
+              <button class="button" type="button" data-focus-save>Save</button>
+              <button class="button button-ghost" type="button" data-focus-quick>Quick</button>
+            </div>
+          </section>
           ${activity}
           <div class="thought-list">${results}</div>
         </div>
@@ -330,6 +363,263 @@ export async function renderHomePage(
         const composeForm = root.querySelector<HTMLFormElement>('[data-thought-compose]')
         const composeStatus = root.querySelector('[data-compose-status]')
         const composeBody = composeForm?.querySelector<HTMLTextAreaElement>('textarea')
+        const focusPanel = root.querySelector<HTMLElement>('[data-thought-focus]')
+        const focusBody = root.querySelector<HTMLTextAreaElement>('[data-focus-body]')
+        const focusContext = root.querySelector<HTMLElement>('[data-focus-context]')
+        const focusCount = root.querySelector<HTMLElement>('[data-focus-count]')
+        const focusStatus = root.querySelector('[data-focus-status]')
+        const focusSave = root.querySelector<HTMLButtonElement>('[data-focus-save]')
+        let focusSource: HTMLTextAreaElement | null = null
+        let savingFocus = false
+
+        setWritingGuard(
+          () => writingDraft !== null && writingDraft.text !== writingDraft.baseline,
+          clearWritingDraft,
+          () => {
+            if (writingDraft && writingDraft.text === writingDraft.baseline) {
+              clearWritingDraft()
+            }
+          },
+        )
+
+        const updateCount = () => {
+          if (focusCount && focusBody) {
+            focusCount.textContent = writingCountLabel(focusBody.value)
+          }
+        }
+
+        const showFocus = (source: HTMLTextAreaElement, context: string) => {
+          if (!focusPanel || !focusBody) {
+            return
+          }
+          focusSource = source
+          focusBody.value = source.value
+          if (focusContext) {
+            focusContext.textContent = context
+          }
+          updateCount()
+          showStatus(focusStatus, '')
+          focusPanel.hidden = false
+          document.body.classList.add('is-writing')
+          if (writingDraft) {
+            writingDraft.focused = true
+            writingDraft.text = source.value
+          }
+          focusBody.focus()
+          const end = focusBody.value.length
+          focusBody.setSelectionRange(end, end)
+        }
+
+        const closeFocus = () => {
+          if (!focusBody || savingFocus) {
+            return
+          }
+          if (writingDraft) {
+            writingDraft.focused = false
+            writingDraft.text = focusBody.value
+          }
+          if (focusSource) {
+            focusSource.value = focusBody.value
+          }
+          if (focusPanel) {
+            focusPanel.hidden = true
+          }
+          document.body.classList.remove('is-writing')
+          focusSource?.focus()
+        }
+
+        const writingContext = (
+          mode: WritingDraft['mode'],
+          article: HTMLElement | null,
+          language: string | null,
+        ): string => {
+          if (mode === 'compose' || !article) {
+            return 'A thought'
+          }
+          const when =
+            article.closest('.thought-day')?.querySelector('.thought-day-label')?.textContent?.trim() ||
+            root.querySelector('.thought-day-nav .thought-day-label')?.textContent?.trim() ||
+            ''
+          const name =
+            language && isThoughtLanguage(language) ? thoughtLanguageLabel(language) : 'Original'
+          return when ? `${when} · ${name}` : name
+        }
+
+        const sameDraft = (
+          mode: WritingDraft['mode'],
+          thoughtId: string | null,
+          language: string | null,
+        ): boolean => {
+          if (!writingDraft || writingDraft.mode !== mode || writingDraft.thoughtId !== thoughtId) {
+            return false
+          }
+          return mode === 'add' || writingDraft.language === language
+        }
+
+        const enterFocus = (form: HTMLFormElement) => {
+          const source = form.querySelector('textarea')
+          if (!(source instanceof HTMLTextAreaElement)) {
+            return
+          }
+          const article = form.closest<HTMLElement>('[data-thought-id]')
+          const mode: WritingDraft['mode'] = form.hasAttribute('data-thought-compose')
+            ? 'compose'
+            : form.hasAttribute('data-thought-edit')
+              ? 'edit'
+              : 'add'
+          const thoughtId = article?.dataset.thoughtId ?? null
+          const language =
+            mode === 'edit'
+              ? (article?.dataset.visibleLanguage ?? '')
+              : mode === 'add'
+                ? (form.querySelector('select')?.value ?? '')
+                : null
+
+          if (
+            writingDraft &&
+            writingDraft.text !== writingDraft.baseline &&
+            !sameDraft(mode, thoughtId, language)
+          ) {
+            if (!window.confirm('Leave without saving?')) {
+              return
+            }
+          }
+
+          const baseline = sameDraft(mode, thoughtId, language)
+            ? (writingDraft?.baseline ?? '')
+            : mode === 'edit'
+              ? (article?.querySelector('.thought-body')?.textContent ?? '')
+              : ''
+
+          writingDraft = {
+            mode,
+            thoughtId,
+            language,
+            text: source.value,
+            baseline,
+            focused: true,
+          }
+          showFocus(source, writingContext(mode, article, language))
+        }
+
+        const saveFocus = async () => {
+          if (!writingDraft || !focusBody || savingFocus) {
+            return
+          }
+          const text = focusBody.value
+          writingDraft.text = text
+          if (focusSource) {
+            focusSource.value = text
+          }
+          if (!text.trim()) {
+            showStatus(focusStatus, 'Write something first.')
+            return
+          }
+
+          savingFocus = true
+          if (focusSave) {
+            focusSave.disabled = true
+          }
+          showStatus(focusStatus, '')
+
+          try {
+            if (writingDraft.mode === 'compose') {
+              await createThought(text)
+            } else if (writingDraft.mode === 'edit' && writingDraft.thoughtId) {
+              const copy = thoughtCopies.get(writingDraft.thoughtId)
+              if (!copy) {
+                throw new Error('Something went wrong.')
+              }
+              const visible = writingDraft.language ?? ''
+              if (visible && isThoughtLanguage(visible)) {
+                await updateThoughtVersions(writingDraft.thoughtId, {
+                  ...copy.versions,
+                  [visible]: text.trim(),
+                })
+                rememberedLanguage.set(writingDraft.thoughtId, visible)
+              } else {
+                await updateThought(writingDraft.thoughtId, text)
+                rememberedLanguage.set(writingDraft.thoughtId, '')
+              }
+            } else if (writingDraft.mode === 'add' && writingDraft.thoughtId) {
+              const copy = thoughtCopies.get(writingDraft.thoughtId)
+              const code = writingDraft.language ?? ''
+              if (!copy || !isThoughtLanguage(code) || copy.versions[code]) {
+                showStatus(focusStatus, 'Choose a language.')
+                return
+              }
+              await updateThoughtVersions(writingDraft.thoughtId, {
+                ...copy.versions,
+                [code]: text.trim(),
+              })
+              rememberedLanguage.set(writingDraft.thoughtId, code)
+            }
+            clearWritingDraft()
+            reloadPage()
+          } catch (error: unknown) {
+            showStatus(focusStatus, errorMessage(error))
+          } finally {
+            savingFocus = false
+            if (focusSave) {
+              focusSave.disabled = false
+            }
+          }
+        }
+
+        composeBody?.addEventListener('input', () => {
+          if (writingDraft?.mode === 'compose' && composeBody) {
+            writingDraft.text = composeBody.value
+          }
+        })
+
+        focusBody?.addEventListener('input', () => {
+          if (!focusBody) {
+            return
+          }
+          if (writingDraft) {
+            writingDraft.text = focusBody.value
+          }
+          if (focusSource) {
+            focusSource.value = focusBody.value
+          }
+          updateCount()
+        })
+
+        focusBody?.addEventListener('keydown', (event) => {
+          if (event.key === 'Escape' && !event.isComposing) {
+            event.preventDefault()
+            closeFocus()
+            return
+          }
+          if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+            event.preventDefault()
+            void saveFocus()
+          }
+        })
+
+        focusSave?.addEventListener('click', () => {
+          void saveFocus()
+        })
+
+        root.querySelector('[data-focus-quick]')?.addEventListener('click', () => {
+          closeFocus()
+        })
+
+        root.querySelectorAll<HTMLButtonElement>('[data-focus]').forEach((button) => {
+          button.addEventListener('click', () => {
+            const form = button.closest('form')
+            if (form) {
+              enterFocus(form)
+            }
+          })
+        })
+
+        if (writingDraft?.mode === 'compose' && composeBody) {
+          composeBody.value = writingDraft.text
+          if (writingDraft.focused) {
+            showFocus(composeBody, 'A thought')
+          }
+        }
 
         composeBody?.addEventListener('keydown', (event) => {
           if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
@@ -358,6 +648,9 @@ export async function renderHomePage(
 
           void createThought(body)
             .then(() => {
+              if (writingDraft?.mode === 'compose') {
+                clearWritingDraft()
+              }
               reloadPage()
             })
             .catch((error: unknown) => {
@@ -543,8 +836,24 @@ export async function renderHomePage(
           })
 
           article.querySelector('[data-cancel-add]')?.addEventListener('click', () => {
+            if (writingDraft?.mode === 'add' && writingDraft.thoughtId === id) {
+              clearWritingDraft()
+            }
             showStatus(addStatus, '')
             setAdding(false)
+          })
+
+          addBody?.addEventListener('input', () => {
+            if (writingDraft?.mode === 'add' && writingDraft.thoughtId === id && addBody) {
+              writingDraft.text = addBody.value
+            }
+          })
+
+          addForm?.querySelector('select')?.addEventListener('change', (event) => {
+            const value = event.target instanceof HTMLSelectElement ? event.target.value : ''
+            if (writingDraft?.mode === 'add' && writingDraft.thoughtId === id) {
+              writingDraft.language = value
+            }
           })
 
           addBody?.addEventListener('keydown', (event) => {
@@ -578,6 +887,9 @@ export async function renderHomePage(
 
             void updateThoughtVersions(id, { ...copy.versions, [code]: addBody.value.trim() })
               .then(() => {
+                if (writingDraft?.mode === 'add' && writingDraft.thoughtId === id) {
+                  clearWritingDraft()
+                }
                 rememberedLanguage.set(id, code)
                 reloadPage()
               })
@@ -597,11 +909,20 @@ export async function renderHomePage(
           })
 
           article.querySelector('[data-cancel-edit]')?.addEventListener('click', () => {
+            if (writingDraft?.mode === 'edit' && writingDraft.thoughtId === id) {
+              clearWritingDraft()
+            }
             if (editBody && body) {
               editBody.value = body.textContent ?? ''
             }
             showStatus(editStatus, '')
             setEditing(false)
+          })
+
+          editBody?.addEventListener('input', () => {
+            if (writingDraft?.mode === 'edit' && writingDraft.thoughtId === id && editBody) {
+              writingDraft.text = editBody.value
+            }
           })
 
           editBody?.addEventListener('keydown', (event) => {
@@ -638,6 +959,9 @@ export async function renderHomePage(
 
             void save
               .then(() => {
+                if (writingDraft?.mode === 'edit' && writingDraft.thoughtId === id) {
+                  clearWritingDraft()
+                }
                 rememberedLanguage.set(id, visible && isThoughtLanguage(visible) ? visible : '')
                 reloadPage()
               })
@@ -677,12 +1001,41 @@ export async function renderHomePage(
 
             void deleteThought(id)
               .then(() => {
+                if (writingDraft?.thoughtId === id) {
+                  clearWritingDraft()
+                }
                 reloadPage()
               })
               .catch((error: unknown) => {
                 showStatus(composeStatus, errorMessage(error))
               })
           })
+
+          if (writingDraft?.thoughtId === id && editBody && addBody && addForm) {
+            if (writingDraft.mode === 'edit') {
+              if (writingDraft.language && isThoughtLanguage(writingDraft.language)) {
+                showLanguage(writingDraft.language)
+              } else {
+                showLanguage(null)
+              }
+              editBody.value = writingDraft.text
+              setEditing(true)
+              if (writingDraft.focused) {
+                showFocus(editBody, writingContext('edit', article, writingDraft.language))
+              }
+            }
+            if (writingDraft.mode === 'add') {
+              setAdding(true)
+              const select = addForm.querySelector<HTMLSelectElement>('select')
+              if (select && writingDraft.language) {
+                select.value = writingDraft.language
+              }
+              addBody.value = writingDraft.text
+              if (writingDraft.focused) {
+                showFocus(addBody, writingContext('add', article, writingDraft.language))
+              }
+            }
+          }
         })
       },
     }

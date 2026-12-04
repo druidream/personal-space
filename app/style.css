@@ -1375,3 +1375,87 @@ button.thought-heat.is-selected {
   color: var(--muted);
   font: 9px var(--mono);
 }
+
+body.is-writing {
+  background: var(--paper);
+}
+
+body.is-writing .site-header,
+body.is-writing .site-footer,
+body.is-writing .thought-search,
+body.is-writing .thought-compose,
+body.is-writing .thought-activity,
+body.is-writing .thought-list {
+  display: none;
+}
+
+body.is-writing main {
+  width: min(40rem, calc(100% - 64px));
+}
+
+body.is-writing .page-container {
+  max-width: none;
+  padding: 12vh 0 72px;
+}
+
+.thought-focus {
+  display: grid;
+  gap: 28px;
+}
+
+.thought-focus[hidden] {
+  display: none;
+}
+
+.thought-focus-bar {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 24px;
+}
+
+.thought-focus-context,
+.thought-focus-count {
+  margin: 0;
+  color: var(--muted);
+  font: 12px var(--mono);
+  white-space: nowrap;
+}
+
+.thought-focus textarea {
+  min-height: 62vh;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  font-family: var(--serif);
+  font-size: 22px;
+  line-height: 1.7;
+  letter-spacing: -0.02em;
+  resize: none;
+}
+
+.thought-focus textarea:focus {
+  border: 0;
+  box-shadow: none;
+}
+
+.thought-focus-actions {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+}
+
+@media (max-width: 760px) {
+  body.is-writing main {
+    width: min(100% - 40px, 40rem);
+  }
+
+  body.is-writing .page-container {
+    padding: 48px 0 56px;
+  }
+
+  .thought-focus textarea {
+    min-height: 58vh;
+    font-size: 20px;
+  }
+}
