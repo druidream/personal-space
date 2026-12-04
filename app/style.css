@@ -1131,7 +1131,10 @@ textarea:focus {
 }
 
 .thought-languages button:hover,
-.thought-meta button:hover {
+.thought-meta button:hover,
+.thought-review-modes button:hover,
+.thought-review-actions button:hover,
+.thought-review-actions a:hover {
   color: var(--ink);
 }
 
@@ -1159,11 +1162,70 @@ textarea:focus {
   font: inherit;
 }
 
+.thought-review {
+  display: grid;
+  gap: 10px;
+  margin: 0 0 14px;
+}
+
+.thought-review-modes,
+.thought-review-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+  color: var(--muted);
+  font: 12px var(--mono);
+}
+
+.thought-review-modes button,
+.thought-review-actions button,
+.thought-review-actions a {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  text-decoration: none;
+}
+
+.thought-review-modes button[aria-pressed='true'] {
+  color: var(--ink);
+}
+
+.thought-review-prompt {
+  margin: 0;
+  max-height: 180px;
+  overflow: auto;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+  color: var(--ink);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: 14px/1.5 var(--sans);
+}
+
+.thought-review-note {
+  margin: 0;
+  color: var(--muted);
+  font: 12px var(--mono);
+}
+
+.thought-review-note:empty {
+  display: none;
+}
+
+.thought-review-note[data-failed] {
+  color: var(--danger);
+}
+
 .thought-body[hidden],
 .thought-meta[hidden],
 .thought-languages[hidden],
 .thought-edit[hidden],
 .thought-language-add[hidden],
+.thought-review[hidden],
+.thought-review-prompt[hidden],
+.thought-review-actions[hidden],
 .thought-meta button[hidden],
 .thought-languages button[hidden] {
   display: none;

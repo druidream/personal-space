@@ -5,6 +5,13 @@ import { site } from '../content/site.ts'
 import { errorMessage, escapeHtml } from '../lib/html.ts'
 import { summarizeThoughtActivity } from '../models/thoughtActivity.ts'
 import {
+  THOUGHT_REVIEW_MODES,
+  chatGptHref,
+  isThoughtReviewMode,
+  thoughtReviewPrompt,
+  type ThoughtReviewMode,
+} from '../models/thoughtReview.ts'
+import {
   THOUGHT_LANGUAGES,
   isThoughtLanguage,
   languageToShow,
@@ -137,9 +144,24 @@ function thoughtMarkup(thought: Thought, query: string | null): string {
       <div class="thought-meta">
         <time datetime="${escapeHtml(thought.created_at)}">${escapeHtml(timeLabel(thought.created_at))}</time>
         <button type="button" data-edit>Edit</button>
+        <button type="button" data-review aria-expanded="false">Review</button>
         <button type="button" data-remove-language${visible ? '' : ' hidden'}>Remove language</button>
         <button type="button" data-add-language${written.length === 0 && canAdd ? '' : ' hidden'}>Add language</button>
         <button type="button" data-delete>Delete</button>
+      </div>
+      <div class="thought-review" data-thought-review hidden>
+        <div class="thought-review-modes">
+          ${THOUGHT_REVIEW_MODES.map(
+            (mode) =>
+              `<button type="button" data-review-mode="${mode.id}" aria-pressed="false">${escapeHtml(mode.label)}</button>`,
+          ).join('')}
+        </div>
+        <pre class="thought-review-prompt" data-review-prompt hidden></pre>
+        <div class="thought-review-actions" data-review-actions hidden>
+          <button type="button" data-review-copy>Copy</button>
+          <a data-review-open href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">ChatGPT</a>
+        </div>
+        <p class="thought-review-note" data-review-status></p>
       </div>
     </article>
   `
@@ -326,7 +348,14 @@ export async function renderHomePage(
           const addStatus = article.querySelector('[data-add-status]')
           const addBody = addForm?.querySelector<HTMLTextAreaElement>('textarea')
           const removeButton = article.querySelector<HTMLButtonElement>('[data-remove-language]')
+          const review = article.querySelector<HTMLElement>('[data-thought-review]')
+          const reviewButton = article.querySelector<HTMLButtonElement>('[data-review]')
+          const reviewPrompt = article.querySelector<HTMLElement>('[data-review-prompt]')
+          const reviewActions = article.querySelector<HTMLElement>('[data-review-actions]')
+          const reviewStatus = article.querySelector<HTMLElement>('[data-review-status]')
+          const reviewOpen = article.querySelector<HTMLAnchorElement>('[data-review-open]')
           const languageCount = Number(languages?.dataset.languageCount ?? '0')
+          let reviewPromptText = ''
 
           const setReading = () => {
             body?.toggleAttribute('hidden', false)
@@ -336,11 +365,17 @@ export async function renderHomePage(
             addForm?.toggleAttribute('hidden', true)
           }
 
+          const closeReview = () => {
+            review?.toggleAttribute('hidden', true)
+            reviewButton?.setAttribute('aria-expanded', 'false')
+          }
+
           const setEditing = (editing: boolean) => {
             if (!editing) {
               setReading()
               return
             }
+            closeReview()
             body?.toggleAttribute('hidden', true)
             meta?.toggleAttribute('hidden', true)
             languages?.toggleAttribute('hidden', true)
@@ -354,12 +389,39 @@ export async function renderHomePage(
               setReading()
               return
             }
+            closeReview()
             body?.toggleAttribute('hidden', true)
             meta?.toggleAttribute('hidden', true)
             languages?.toggleAttribute('hidden', true)
             editForm?.toggleAttribute('hidden', true)
             addForm?.toggleAttribute('hidden', false)
             addBody?.focus()
+          }
+
+          const applyReview = (mode: ThoughtReviewMode) => {
+            const visible = article.dataset.visibleLanguage ?? ''
+            const text =
+              mode === 'language' ? (body?.textContent ?? '') : (copy?.body ?? '')
+            const languageLabel =
+              mode === 'language' && isThoughtLanguage(visible)
+                ? thoughtLanguageLabel(visible)
+                : null
+            reviewPromptText = thoughtReviewPrompt(mode, text, languageLabel)
+            if (reviewPrompt) {
+              reviewPrompt.textContent = reviewPromptText
+              reviewPrompt.hidden = false
+            }
+            reviewActions?.toggleAttribute('hidden', false)
+            if (reviewOpen) {
+              reviewOpen.href = chatGptHref(reviewPromptText)
+            }
+            if (reviewStatus) {
+              reviewStatus.textContent = ''
+              reviewStatus.removeAttribute('data-failed')
+            }
+            article.querySelectorAll<HTMLButtonElement>('[data-review-mode]').forEach((button) => {
+              button.setAttribute('aria-pressed', String(button.dataset.reviewMode === mode))
+            })
           }
 
           const showLanguage = (code: ThoughtLanguage | null) => {
@@ -377,7 +439,44 @@ export async function renderHomePage(
             article.querySelectorAll<HTMLButtonElement>('[data-show-language]').forEach((button) => {
               button.setAttribute('aria-pressed', String((button.dataset.showLanguage ?? '') === (code ?? '')))
             })
+            const activeReview = article.querySelector<HTMLButtonElement>(
+              '[data-review-mode][aria-pressed="true"]',
+            )
+            if (activeReview?.dataset.reviewMode === 'language') {
+              applyReview('language')
+            }
           }
+
+          reviewButton?.addEventListener('click', () => {
+            const open = review?.hasAttribute('hidden') ?? true
+            review?.toggleAttribute('hidden', !open)
+            reviewButton.setAttribute('aria-expanded', String(open))
+          })
+
+          article.querySelectorAll<HTMLButtonElement>('[data-review-mode]').forEach((button) => {
+            button.addEventListener('click', () => {
+              const mode = button.dataset.reviewMode ?? ''
+              if (isThoughtReviewMode(mode)) {
+                applyReview(mode)
+              }
+            })
+          })
+
+          article.querySelector('[data-review-copy]')?.addEventListener('click', () => {
+            if (!reviewPromptText || !reviewStatus) {
+              return
+            }
+            void navigator.clipboard.writeText(reviewPromptText).then(
+              () => {
+                reviewStatus.textContent = 'Copied.'
+                reviewStatus.removeAttribute('data-failed')
+              },
+              () => {
+                reviewStatus.textContent = 'Could not copy.'
+                reviewStatus.setAttribute('data-failed', '')
+              },
+            )
+          })
 
           article.querySelectorAll<HTMLButtonElement>('[data-show-language]').forEach((button) => {
             button.addEventListener('click', () => {
