@@ -12,6 +12,7 @@ import { renderBookCreatePage, renderBookEditPage } from './pages/bookFormPage.t
 import { renderBookSearchPage } from './pages/bookSearchPage.ts'
 import { renderBooksPage } from './pages/booksPage.ts'
 import { renderHomePage } from './pages/homePage.ts'
+import { renderConstellationPage } from './pages/constellationPage.ts'
 import { renderWritingPage } from './pages/writingPage.ts'
 import { renderNotFoundPage, renderSetupPage } from './pages/setupPage.ts'
 import { renderSignInPage } from './pages/signInPage.ts'
@@ -43,6 +44,8 @@ async function viewFor(route: Route, session: Session | null): Promise<View> {
       return renderHomePage(Boolean(session), route.query, route.day)
     case 'writing':
       return renderWritingPage()
+    case 'sky':
+      return renderConstellationPage()
     case 'books':
       return renderBooksPage(route.status)
     case 'book-search':
@@ -67,7 +70,7 @@ export function startApp(root: HTMLElement): void {
 
   const render = async (): Promise<void> => {
     const current = ++generation
-    document.body.classList.remove('is-writing')
+    document.body.classList.remove('is-writing', 'is-sky')
     const route = parseRoute(window.location.hash)
     root.innerHTML = renderShell({
       route,

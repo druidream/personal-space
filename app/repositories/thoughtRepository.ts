@@ -48,17 +48,17 @@ export async function listThoughtCreatedAts(): Promise<string[]> {
   }
 }
 
-/** Body and language versions for every thought, so writing stats are not limited to the home list. */
+/** Every thought's text, so writing stats and the sky are not limited to the home list. */
 export async function listThoughtWriting(): Promise<
-  Pick<Thought, 'body' | 'versions' | 'created_at'>[]
+  Pick<Thought, 'id' | 'body' | 'versions' | 'created_at'>[]
 > {
-  const thoughts: Pick<Thought, 'body' | 'versions' | 'created_at'>[] = []
+  const thoughts: Pick<Thought, 'id' | 'body' | 'versions' | 'created_at'>[] = []
   let from = 0
 
   while (true) {
     const { data, error } = await getSupabase()
       .from(TABLE)
-      .select('body, versions, created_at')
+      .select('id, body, versions, created_at')
       .order('created_at', { ascending: true })
       .order('id', { ascending: true })
       .range(from, from + CREATED_AT_PAGE_SIZE - 1)

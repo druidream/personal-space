@@ -4,6 +4,7 @@ import { parseLocalDayKey } from './models/thoughtActivity.ts'
 export type Route =
   | { name: 'home'; query: string | null; day: string | null }
   | { name: 'writing' }
+  | { name: 'sky' }
   | { name: 'books'; status: BookStatus | null }
   | { name: 'book-search'; isbn?: string | null }
   | { name: 'book-new'; isbn?: string | null }
@@ -30,6 +31,10 @@ export function parseRoute(hash: string): Route {
 
   if (path === '/writing') {
     return { name: 'writing' }
+  }
+
+  if (path === '/sky') {
+    return { name: 'sky' }
   }
 
   if (path === '/books') {
@@ -73,6 +78,8 @@ export function href(route: Route): string {
       return route.query ? `#/?q=${encodeURIComponent(route.query)}` : '#/'
     case 'writing':
       return '#/writing'
+    case 'sky':
+      return '#/sky'
     case 'books': {
       if (route.status) {
         return `#/books?status=${route.status}`
@@ -107,6 +114,7 @@ export function navigate(route: Route): void {
 export function requiresAuth(route: Route): boolean {
   return (
     route.name === 'writing' ||
+    route.name === 'sky' ||
     route.name === 'books' ||
     route.name === 'book-search' ||
     route.name === 'book-new' ||
