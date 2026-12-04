@@ -2,7 +2,7 @@
 
 Frontend for a personal digital archive.
 
-The first version is a book tracking system: books to read, books in progress, finished books, and reading notes. Later domains (posts, photos, projects, a resume) can be added as new pages and repositories without changing this shape.
+The front room is for thoughts: write one down, then find it later by the words themselves. Later domains (posts, photos, projects, a resume) can be added as new pages and repositories without changing this shape.
 
 This repository is the application only. It does not own the database.
 
@@ -214,7 +214,7 @@ export type BookStatus = Database['public']['Enums']['book_status']
 
 | Route | What it does |
 | --- | --- |
-| `#/` | Introduction, currently reading, recently finished |
+| `#/` | Signed out: introduction. Signed in: write a thought, browse the latest 50, and search by the words themselves |
 | `#/books` | List books, filter by status |
 | `#/books/search` | ISBN lookup, then optionally add to the library |
 | `#/books/new` | Create a book by entering details manually |

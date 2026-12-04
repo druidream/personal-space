@@ -37,7 +37,7 @@ export function renderNotFoundPage(): View {
         <span class="eyebrow">404 / Not found</span>
         <h1>This page is missing.</h1>
         <p>That page is not in this archive.</p>
-        <a class="button button-secondary" href="${href({ name: 'home' })}">Back home</a>
+        <a class="button button-secondary" href="${href({ name: 'home', query: null })}">Back home</a>
       </div>
     `,
   }

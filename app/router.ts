@@ -1,7 +1,7 @@
 import { isBookStatus, type BookStatus } from './models/book.ts'
 
 export type Route =
-  | { name: 'home' }
+  | { name: 'home'; query: string | null }
   | { name: 'books'; status: BookStatus | null }
   | { name: 'book-search'; isbn?: string | null }
   | { name: 'book-new'; isbn?: string | null }
@@ -20,7 +20,8 @@ export function parseRoute(hash: string): Route {
     statusParam && isBookStatus(statusParam) ? statusParam : null
 
   if (path === '/') {
-    return { name: 'home' }
+    const query = url.searchParams.get('q')?.trim() || null
+    return { name: 'home', query }
   }
 
   if (path === '/books') {
@@ -58,7 +59,9 @@ export function parseRoute(hash: string): Route {
 export function href(route: Route): string {
   switch (route.name) {
     case 'home':
-      return '#/'
+      return route.query
+        ? `#/?q=${encodeURIComponent(route.query)}`
+        : '#/'
     case 'books': {
       if (route.status) {
         return `#/books?status=${route.status}`

@@ -34,7 +34,7 @@ async function viewFor(route: Route, session: Session | null): Promise<View> {
 
   switch (route.name) {
     case 'home':
-      return renderHomePage(Boolean(session))
+      return renderHomePage(Boolean(session), route.query)
     case 'books':
       return renderBooksPage(route.status)
     case 'book-search':
@@ -55,6 +55,7 @@ async function viewFor(route: Route, session: Session | null): Promise<View> {
 export function startApp(root: HTMLElement): void {
   let session: Session | null = null
   let generation = 0
+  let renderedUserId: string | null | undefined = undefined
 
   const render = async (): Promise<void> => {
     const current = ++generation
@@ -106,7 +107,12 @@ export function startApp(root: HTMLElement): void {
 
   if (hasEnv()) {
     subscribeToAuth((nextSession) => {
+      const nextUserId = nextSession?.user.id ?? null
       session = nextSession
+      if (renderedUserId !== undefined && renderedUserId === nextUserId) {
+        return
+      }
+      renderedUserId = nextUserId
       void render()
     })
     return
