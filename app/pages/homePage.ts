@@ -348,6 +348,7 @@ export async function renderHomePage(
             </div>
           </section>
           ${activity}
+          <p class="thought-writing-entry"><a href="${href({ name: 'writing' })}">Writing</a></p>
           <div class="thought-list">${results}</div>
         </div>
       `,

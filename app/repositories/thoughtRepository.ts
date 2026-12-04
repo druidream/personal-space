@@ -48,6 +48,36 @@ export async function listThoughtCreatedAts(): Promise<string[]> {
   }
 }
 
+/** Body and language versions for every thought, so writing stats are not limited to the home list. */
+export async function listThoughtWriting(): Promise<
+  Pick<Thought, 'body' | 'versions' | 'created_at'>[]
+> {
+  const thoughts: Pick<Thought, 'body' | 'versions' | 'created_at'>[] = []
+  let from = 0
+
+  while (true) {
+    const { data, error } = await getSupabase()
+      .from(TABLE)
+      .select('body, versions, created_at')
+      .order('created_at', { ascending: true })
+      .order('id', { ascending: true })
+      .range(from, from + CREATED_AT_PAGE_SIZE - 1)
+
+    if (error) {
+      throw error
+    }
+
+    const rows = data ?? []
+    thoughts.push(...rows)
+
+    if (rows.length < CREATED_AT_PAGE_SIZE) {
+      return thoughts
+    }
+
+    from += CREATED_AT_PAGE_SIZE
+  }
+}
+
 /** Every thought from one local calendar day, newest first. Not limited to the home list. */
 export async function listThoughtsOnLocalDay(day: string): Promise<Thought[]> {
   const range = localDayRange(day)

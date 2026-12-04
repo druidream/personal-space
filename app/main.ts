@@ -12,6 +12,7 @@ import { renderBookCreatePage, renderBookEditPage } from './pages/bookFormPage.t
 import { renderBookSearchPage } from './pages/bookSearchPage.ts'
 import { renderBooksPage } from './pages/booksPage.ts'
 import { renderHomePage } from './pages/homePage.ts'
+import { renderWritingPage } from './pages/writingPage.ts'
 import { renderNotFoundPage, renderSetupPage } from './pages/setupPage.ts'
 import { renderSignInPage } from './pages/signInPage.ts'
 import {
@@ -40,6 +41,8 @@ async function viewFor(route: Route, session: Session | null): Promise<View> {
   switch (route.name) {
     case 'home':
       return renderHomePage(Boolean(session), route.query, route.day)
+    case 'writing':
+      return renderWritingPage()
     case 'books':
       return renderBooksPage(route.status)
     case 'book-search':

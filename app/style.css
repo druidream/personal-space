@@ -1376,6 +1376,177 @@ button.thought-heat.is-selected {
   font: 9px var(--mono);
 }
 
+.thought-writing-entry {
+  margin: 8px 0 0;
+  text-align: right;
+}
+
+.thought-writing-entry a {
+  color: var(--muted);
+  font: 12px var(--mono);
+  text-decoration: none;
+}
+
+.thought-writing-entry a:hover {
+  color: var(--ink);
+}
+
+.writing-page {
+  max-width: 720px;
+}
+
+.writing-totals {
+  display: flex;
+  gap: 36px;
+  margin-top: 36px;
+}
+
+.writing-total {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+}
+
+.writing-total-value {
+  color: var(--ink);
+  font-family: var(--serif);
+  font-size: 28px;
+  letter-spacing: -0.03em;
+  line-height: 1;
+}
+
+.writing-total-label {
+  color: var(--muted);
+  font: 12px var(--mono);
+}
+
+.writing-page h2 {
+  margin: 48px 0 18px;
+  font-size: 22px;
+  letter-spacing: -0.03em;
+}
+
+.writing-language {
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  margin-top: 12px;
+}
+
+.writing-language-name,
+.writing-language-count {
+  color: var(--muted);
+  font: 12px var(--mono);
+}
+
+.writing-language-count {
+  color: var(--ink);
+}
+
+.writing-language-track {
+  height: 8px;
+  background: color-mix(in srgb, var(--sage) 14%, var(--paper));
+}
+
+.writing-language-fill {
+  display: block;
+  height: 100%;
+  background: var(--sage);
+}
+
+.writing-legend {
+  display: flex;
+  gap: 18px;
+  margin: 0 0 14px;
+  color: var(--muted);
+  font: 12px var(--mono);
+}
+
+.writing-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.writing-swatch {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+}
+
+.writing-swatch-original {
+  background: var(--sage);
+}
+
+.writing-swatch-versions {
+  background: color-mix(in srgb, var(--ink) 28%, var(--sage));
+}
+
+.writing-weeks,
+.writing-week-months {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.writing-weeks {
+  height: 96px;
+  align-items: end;
+  border-bottom: 1px solid var(--line);
+}
+
+.writing-week {
+  height: 100%;
+}
+
+.writing-week-fill {
+  display: flex;
+  flex-direction: column;
+  justify-content: end;
+  height: 100%;
+}
+
+.writing-week-fill::before,
+.writing-week-fill::after {
+  content: '';
+  display: block;
+  flex: 0 0 auto;
+}
+
+.writing-week-fill::before {
+  height: var(--versions);
+  background: color-mix(in srgb, var(--ink) 28%, var(--sage));
+}
+
+.writing-week-fill::after {
+  height: var(--original);
+  background: var(--sage);
+}
+
+.writing-week-months {
+  margin-top: 6px;
+  color: var(--muted);
+  font: 9px var(--mono);
+}
+
+.writing-note {
+  margin: 14px 0 0;
+  color: var(--muted);
+  font: 12px var(--mono);
+}
+
+@media (max-width: 760px) {
+  .writing-totals {
+    gap: 22px;
+  }
+
+  .writing-language {
+    grid-template-columns: 72px minmax(0, 1fr) auto;
+    gap: 10px;
+  }
+}
+
 body.is-writing {
   background: var(--paper);
 }
@@ -1385,6 +1556,7 @@ body.is-writing .site-footer,
 body.is-writing .thought-search,
 body.is-writing .thought-compose,
 body.is-writing .thought-activity,
+body.is-writing .thought-writing-entry,
 body.is-writing .thought-list {
   display: none;
 }
