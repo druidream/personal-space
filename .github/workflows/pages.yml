@@ -1,0 +1,103 @@
+name: GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: Exact main SHA to deploy; leave blank for a manual retry
+        required: false
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: personal-space-web-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: >-
+      github.repository == 'druidream/personal-space-web' &&
+      github.ref == 'refs/heads/main' &&
+      (!inputs.expected_sha || inputs.expected_sha == github.sha)
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Validate public browser configuration
+        if: vars.PERSONAL_SPACE_PRODUCTION_READY == 'true'
+        env:
+          PUBLIC_URL: ${{ vars.VITE_SUPABASE_URL }}
+          PUBLIC_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+        run: |
+          python3 - <<'PY'
+          import base64, json, os, re, sys
+          url = os.environ["PUBLIC_URL"]
+          key = os.environ["PUBLIC_KEY"]
+          match = re.fullmatch(r"https://([a-z0-9]{20})[.]supabase[.]co/?", url)
+          allowed = bool(re.fullmatch(r"sb_publishable_[A-Za-z0-9_-]+", key))
+          if match and not allowed:
+              try:
+                  assert re.fullmatch(r"[A-Za-z0-9_-]+(?:[.][A-Za-z0-9_-]+){2}", key)
+                  payload = key.split(".")[1]
+                  obj = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
+                  allowed = obj.get("role") == "anon" and obj.get("ref") == match.group(1)
+              except Exception:
+                  allowed = False
+          if not match or not allowed:
+              sys.exit("Use the Supabase project HTTPS URL and a publishable or legacy anon key. Never use service credentials.")
+          PY
+      - name: Install locked dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Type-check and build
+        env:
+          VITE_SUPABASE_URL: ${{ vars.PERSONAL_SPACE_PRODUCTION_READY == 'true' && vars.VITE_SUPABASE_URL || 'https://placeholder.supabase.co' }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.PERSONAL_SPACE_PRODUCTION_READY == 'true' && secrets.VITE_SUPABASE_ANON_KEY || 'sb_publishable_TEST_ONLY_PLACEHOLDER' }}
+        run: npm run build -- --mode pages --base /personal-space-web/
+      - name: Check static output
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          root = Path("dist")
+          html = (root / "index.html").read_text()
+          prefix = "/personal-space-web/"
+          for suffix in ("svg", "js", "css"):
+              paths = re.findall(r'(?:src|href)="(/[^"]*\.' + suffix + r')"', html)
+              assert paths and all(p.startswith(prefix) and (root / p[len(prefix):]).is_file() for p in paths), suffix
+          assert not list(root.rglob("*.map"))
+          PY
+      - uses: actions/upload-pages-artifact@v3
+        if: vars.PERSONAL_SPACE_PRODUCTION_READY == 'true'
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    if: vars.PERSONAL_SPACE_PRODUCTION_READY == 'true'
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Reject stale main commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')" = "$GITHUB_SHA"
+      - name: Deploy static files
+        id: deployment
+        uses: actions/deploy-pages@v4
