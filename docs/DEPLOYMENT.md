@@ -60,7 +60,9 @@ Git objects or logs.
 - `probe` runs the isolated build with placeholder settings. Wait for the
   entire relay to succeed. Its probe job prints `probe_manifest`, `probe_run`
   (the relay run ID), and `candidate`. This is a predicted Git commit SHA.
-  No candidate object or candidate branch is created. Both Git timestamps
+  No candidate object or candidate branch is created. A candidate SHA is not
+  a link to a GitHub commit until a separately authorized Publish creates it.
+  Both Git timestamps
   are the probe relay creation time in UTC. The message includes the
   protocol, probe digest, run ID and co-author.
 - `publish` requires those three extra fields and a different nonce.
