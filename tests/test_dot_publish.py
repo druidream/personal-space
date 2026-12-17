@@ -233,10 +233,13 @@ class Protocol(unittest.TestCase):
         with self.assertRaisesRegex(p.ReleaseError, "fixture"):
             self.execute("test")
         for path in (".github/scripts/dot_publish.py", ".github/workflows/pages.yml", "package.json",
-                     "src/main.ts", "../escape"):
+                     "src/other.ts", "app/publication/preview.ts", "nocturne.html", "../escape"):
             self.api.after = {**self.api.before, path: b"modified"}
             with self.subTest(path=path), self.assertRaises(p.ReleaseError):
                 p.tree_plan(self.api, self.fields)
+        for path in ("src/main.ts", "app/publication/product.ts"):
+            self.api.after = {**self.api.before, path: b"allowed"}
+            self.assertIn(path, p.tree_plan(self.api, self.fields))
         self.assertFalse(self.api.writes)
 
     def test_invalid_authority(self):

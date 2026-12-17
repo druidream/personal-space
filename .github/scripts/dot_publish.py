@@ -28,7 +28,19 @@ NONCE = re.compile(r"[0-9a-f]{32}")
 COMPONENT = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,119}")
 FIXTURE = "docs/dot-publish-v3-fixture.txt"
 FIXTURE_BYTES = b"Public Dot publish v3 fixture.\n"
-RELEASE_FILES = {"vite.config.ts", "docs/DEPLOYMENT.md"}
+RELEASE_FILES = {
+    "vite.config.ts", "docs/DEPLOYMENT.md",
+    "app/publication/auxiliary.css",
+    "app/publication/auxiliary.ts",
+    "app/publication/domain.ts",
+    "app/publication/nocturne.css",
+    "app/publication/nocturne.ts",
+    "app/publication/product.ts",
+    "app/publication/repository.ts",
+    "app/publication/sky.ts",
+    "app/publication/state.ts",
+    "src/main.ts",
+}
 REQUIRED = ("index.html", "package.json", "package-lock.json", "vite.config.ts",
             ".github/workflows/pages.yml", ".github/workflows/dot-publish.yml",
             ".github/workflows/dot-ref-ingress.yml", ".github/scripts/dot_publish.py")
