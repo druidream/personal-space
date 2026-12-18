@@ -1,36 +1,42 @@
 # GitHub Pages deployment
 
-Personal Space is a static Vite app. The production entry point is
-`https://druidream.github.io/personal-space-web/`. For a direct link, keep
-the fragment: `/personal-space-web/#/books`. No server rewrite is required.
-Use `npm run build -- --mode pages` to reproduce the project-site build
-in `dist/`; the normal development server still starts at `/`.
+Space is a static Vite application at
+[the GitHub Pages project site](https://druidream.github.io/personal-space-web/).
+The Pages build uses the `/personal-space-web/` base path and outputs `dist/`.
+Hash-based entry points do not require a server rewrite. The Nocturne
+homepage is the project root.
 
-Set the Pages publishing source to **GitHub Actions**. The workflow
-type-checks, builds, and checks generated asset paths on main updates.
-The production deployment gate stays closed unless the repository
-variable `PERSONAL_SPACE_PRODUCTION_READY` is set to `true`. Set it only
-after verifying the production Supabase project's authorized users and
-data policies (including restrictions on self-signup and anonymous
-sign-in). Check `books`, `thoughts`, and `thought_links` and the
-`search_thoughts` RPC in production. A frontend route guard does not
-authorize API requests. Do not go live if the migration or access-policy
-review is incomplete. The workflow needs the repository variable `VITE_SUPABASE_URL` and the
-repository Actions secret `VITE_SUPABASE_ANON_KEY` (for log masking only).
-Both are public browser values after deployment; never supply a service-role key, Supabase secret key, database password, or
-provider credential.
+GitHub Pages uses **GitHub Actions** as its publishing source. See
+[the Pages workflow](../.github/workflows/pages.yml) for the exact inputs and
+build checks. It only deploys when `PERSONAL_SPACE_PRODUCTION_READY=true`
+and the commit being deployed is still at the expected main revision.
 
-The current app uses email/password sign-in, not a redirect-based
-login flow. For Supabase Auth email flows, use the exact production site
-URL. Keeping the local redirects you still use does not require adding
-a wildcard for the Pages domain. Test sessions on the production
-origin: a localhost browser session does not carry over.
+| Setting | GitHub location |
+| --- | --- |
+| `PERSONAL_SPACE_PRODUCTION_READY` | Repository variable |
+| `VITE_SUPABASE_URL` | Repository variable |
+| `VITE_SUPABASE_ANON_KEY` | Actions secret for log masking; the value is public in the browser build |
 
-Keep the fragment in direct links to `#/writing` or `#/sky`, too.
-The frontend does not create or modify the Supabase schema. ISBN lookup
-still uses the existing `search-book` Edge Function. Verify that the
-function is deployed and accepts the production origin before signing
-off on ISBN search.
+Use a publishable key or a legacy anon JWT for the configured project, never
+a service-role key, Supabase secret key, database password or provider
+credential. Building the frontend does not apply migrations.
+
+Before a backend-dependent release, confirm that the Nocturne RPCs are
+present, owner binding is correct, anonymous requests can only see the public
+projection, and authenticated non-owners cannot manage the archive. For auth
+or permission changes, verify private-by-default saves and per-expression
+publication and withdrawal against a compatible test backend first. Test
+email/password sign-in on the production origin when its behavior is in
+scope; localhost sessions do not carry over. A frontend route guard is not
+a substitute for API authorization.
+
+## Agent execution
+
+For explicitly authorized routine development, bug fixes, visual fidelity fixes and documentation, run the relevant checks, make an English commit and push it to the intended repository without requesting a second review. If work starts on an isolated branch, integrate it into the intended branch through the repository's approved process. A temporary branch or archive alone is not delivery. Report the remote commit, checks, and any blockers.
+
+Ask the owner before new product or design decisions not settled by the specification; changes to permissions, security policy, or data semantics; destructive or irreversible operations; material scope expansion; or work that cannot safely proceed without owner action or credentials. Never request secrets in chat.
+
+A Git push is not production-release authorization. Normal pushes to `main` can trigger Pages, so check the actual workflow before integrating work scoped to no deployment. Use the existing v3 controls for production releases. Do not edit workflow triggers or the v3 allowlist just to land a routine change.
 
 ## Dot production publish v3
 
@@ -39,7 +45,10 @@ Install the workflows and `.github/scripts/dot_publish.py` together on
 revision. The create job checks that revision against main first. The
 publisher runs on the default branch and independently verifies the
 upstream run, owner, repository, attempt, ref, Git objects and current base.
-Only `vite.config.ts` and `docs/DEPLOYMENT.md` may change in a release.
+The path and size restrictions in [the publisher script](../.github/scripts/dot_publish.py)
+are authoritative. Do not assume README files or arbitrary paths under
+`docs/` are eligible. A docs-only fast-forward on main is not a no-deploy
+mechanism: the Pages workflow also listens for normal pushes to main.
 
 ### Requests
 
