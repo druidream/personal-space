@@ -64,6 +64,59 @@ function environmentArt() {
     <path d="M 1165 840 C 869 566 1400 595 1190 167" stroke="#fa83c5" stroke-opacity=".28" stroke-width="13" filter="url(#space-haze)"/></g>
     ${dust}</svg>`
 }
+type Rect={left:number;top:number;right:number;bottom:number}
+type Size={width:number;height:number}
+const width=(r:Rect)=>r.right-r.left
+const height=(r:Rect)=>r.bottom-r.top
+const overlaps=(a:Rect,b:Rect)=>a.left<b.right&&b.left<a.right&&a.top<b.bottom&&b.top<a.bottom
+const contains=(outer:Rect,r:Rect)=>outer.left<=r.left&&outer.right>=r.right&&outer.top<=r.top&&outer.bottom>=r.bottom
+const clamp=(n:number,lo:number,hi:number)=>Math.max(lo,Math.min(n,hi))
+const inset=(r:Rect,n:number):Rect=>({left:r.left+n,top:r.top+n,right:r.right-n,bottom:r.bottom-n})
+const intersection=(a:Rect,b:Rect):Rect=>({
+  left:Math.max(a.left,b.left),top:Math.max(a.top,b.top),right:Math.min(a.right,b.right),bottom:Math.min(a.bottom,b.bottom),
+})
+const panelRect=(left:number,top:number,w:number,h:number):Rect=>({left,top,right:left+w,bottom:top+h})
+
+/** Coordinates share the viewport space used by getBoundingClientRect(). */
+export function placeSkyReader(star:Rect,bounds:Rect,preferred:Size,controls:Rect[]):Rect|null {
+  if(width(bounds)<=0||height(bounds)<=0||preferred.width<=0||preferred.height<=0)return null
+  const anchor=inset(star,-10)
+  const blocked=[anchor,...controls.map(r=>inset(r,-6))]
+  function diagonals(w:number,h:number):Rect[] {
+    return [
+      panelRect(anchor.right,anchor.bottom,w,h),panelRect(anchor.left-w,anchor.bottom,w,h),
+      panelRect(anchor.right,anchor.top-h,w,h),panelRect(anchor.left-w,anchor.top-h,w,h),
+    ]
+  }
+  const bestDiagonal=diagonals(preferred.width,preferred.height)
+    .find(r=>contains(bounds,r)&&!blocked.some(b=>overlaps(r,b)))
+  if(bestDiagonal)return bestDiagonal
+
+  // Any largest obstacle-free rectangle can extend to a viewport or obstacle
+  // edge. Within each space, keep as much of the panel as possible and slide
+  // it only as far from an anchored position as needed.
+  const cuts=blocked.filter(b=>overlaps(b,bounds)).map(b=>intersection(b,bounds))
+  const xs=[...new Set([bounds.left,bounds.right,...cuts.flatMap(b=>[b.left,b.right])])].sort((a,b)=>a-b)
+  const ys=[...new Set([bounds.top,bounds.bottom,...cuts.flatMap(b=>[b.top,b.bottom])])].sort((a,b)=>a-b)
+  let best:Rect|null=null,bestArea=0,bestDistance=Infinity,bestOrder=Infinity
+  for(let a=0;a<xs.length-1;a++)for(let b=a+1;b<xs.length;b++){
+    for(let c=0;c<ys.length-1;c++)for(let d=c+1;d<ys.length;d++){
+      const area={left:xs[a],right:xs[b],top:ys[c],bottom:ys[d]}
+      if(cuts.some(r=>overlaps(area,r)))continue
+      const w=Math.min(width(area),preferred.width),h=Math.min(height(area),preferred.height)
+      if(w*h<bestArea)continue
+      for(const [order,ideal] of diagonals(w,h).entries()){
+        const x=clamp(ideal.left,area.left,area.right-w),y=clamp(ideal.top,area.top,area.bottom-h)
+        const distance=(x-ideal.left)**2+(y-ideal.top)**2
+        if(w*h>bestArea||distance<bestDistance||distance===bestDistance&&order<bestOrder){
+          best=panelRect(x,y,w,h);bestArea=w*h;bestDistance=distance;bestOrder=order
+        }
+      }
+    }
+  }
+  return best
+}
+
 export function attachSky(host:HTMLElement, rows:ThoughtCard[], announce:(text:string)=>void) {
   host.innerHTML=`<div class="sky-canvas" aria-label="Star field">
     <div class="sky-air" aria-hidden="true">${environmentArt()}</div><div class="sky-stars"></div>
@@ -72,6 +125,9 @@ export function attachSky(host:HTMLElement, rows:ThoughtCard[], announce:(text:s
     <aside class="sky-reading" hidden aria-label="Selected Thought"></aside>`
   const map=host.querySelector<HTMLElement>('.sky-canvas')!, stars=host.querySelector<HTMLElement>('.sky-stars')!
   const reader=host.querySelector<HTMLElement>('.sky-reading')!
+  const controls=[host.querySelector('.sky-zoom'),host.closest('.aux-sky')?.querySelector('.aux-close')]
+    .filter((node):node is Element=>!!node)
+  const viewport=window.visualViewport
   const byId=new Map(rows.map(t=>[t.id,t]))
   const buttons=rows.map((t,i)=>{
     const b=document.createElement('button');b.type='button';b.className='sky-node';b.dataset.star=t.id;b.tabIndex=i===0?0:-1
@@ -84,18 +140,52 @@ export function attachSky(host:HTMLElement, rows:ThoughtCard[], announce:(text:s
   let drag:{x:number;y:number;dx:number;dy:number;moved:boolean}|null=null
   let suppressClick=false
   function place() {
-    const rect=map.getBoundingClientRect()
     for(const b of buttons){
       const p=coords.get(b.dataset.star??'');if(!p)continue
       const x=(p.x-.5)*zoom+.5+dx,y=(p.y-.5)*zoom+.5+dy
       b.style.left=`${x*100}%`;b.style.top=`${y*100}%`
       b.setAttribute('aria-pressed',String(b.dataset.star===selected))
       b.style.setProperty('--target',`${rows.length>50?Math.min(39,13*zoom):40}px`)
-      if(b.dataset.star===selected){
-        reader.classList.toggle('left',x>.5);reader.classList.toggle('above',y*rect.height>rect.height*.5)
-      }
     }
+    requestPlacement()
   }
+  let frame=0
+  function requestPlacement() {
+    if(!frame)frame=requestAnimationFrame(()=>{frame=0;positionReader()})
+  }
+  function positionReader() {
+    if(reader.hidden)return
+    const core=buttons.find(b=>b.dataset.star===selected)?.querySelector('i')
+    if(!core)return
+    const hostRect=host.getBoundingClientRect()
+    const visible=panelRect(viewport?.offsetLeft??0,viewport?.offsetTop??0,
+      viewport?.width??document.documentElement.clientWidth,viewport?.height??document.documentElement.clientHeight)
+    const mapBounds=intersection(map.getBoundingClientRect(),visible)
+    const bounds=inset(mapBounds,8),star=core.getBoundingClientRect()
+    const previousScroll=reader.scrollTop
+    reader.style.removeProperty('--sky-room-width')
+    reader.style.removeProperty('--sky-room-height')
+    const preferred=reader.getBoundingClientRect()
+    const at=overlaps(star,mapBounds)?placeSkyReader(star,bounds,{width:preferred.width,height:preferred.height},
+      controls.map(el=>el.getBoundingClientRect())):null
+    reader.style.visibility=at?'':'hidden'
+    if(!at)return // Panning out of view must not pin an unrelated card to the screen.
+    reader.style.left=`${at.left-hostRect.left-host.clientLeft+host.scrollLeft}px`
+    reader.style.top=`${at.top-hostRect.top-host.clientTop+host.scrollTop}px`
+    reader.style.setProperty('--sky-room-width',`${width(at)}px`)
+    reader.style.setProperty('--sky-room-height',`${height(at)}px`)
+    reader.scrollTop=previousScroll
+  }
+  const placementObserver=new ResizeObserver(requestPlacement)
+  placementObserver.observe(reader)
+  controls.forEach(el=>placementObserver.observe(el))
+  window.addEventListener('resize',requestPlacement)
+  const onScroll=(event:Event)=>{
+    if(!(event.target instanceof Node)||!reader.contains(event.target))requestPlacement()
+  }
+  window.addEventListener('scroll',onScroll,true)
+  viewport?.addEventListener('resize',requestPlacement)
+  viewport?.addEventListener('scroll',requestPlacement)
   const observer=new ResizeObserver(()=>{
     coords=points(rows,map.clientWidth||1000,map.clientHeight||650)
     for(const b of buttons) {
@@ -112,7 +202,7 @@ export function attachSky(host:HTMLElement, rows:ThoughtCard[], announce:(text:s
     selected=id;reader.hidden=false
     reader.innerHTML=`<div class="sky-read-head"><time>${h(new Date(t.recorded_at).toLocaleString())}</time><button type="button" data-sky="fold">Close reading</button></div>
        <div class="sky-read-body">${t.expressions.map(e=>`<section><span class="language">${expressionLabels[e.slot]}</span><p>${h(e.body)}</p></section>`).join('')}</div>`
-    place();reader.querySelector('button')?.focus({preventScroll:true})
+    place();positionReader();reader.querySelector('button')?.focus({preventScroll:true})
     announce('Reading one private Thought.')
   }
   host.onclick=e=>{
@@ -153,5 +243,12 @@ export function attachSky(host:HTMLElement, rows:ThoughtCard[], announce:(text:s
   }
   map.onpointerup=()=>{suppressClick=Boolean(drag?.moved);drag=null}
   map.onpointercancel=()=>{drag=null}
-  return ()=>observer.disconnect()
+  return ()=>{
+    observer.disconnect();placementObserver.disconnect()
+    if(frame)cancelAnimationFrame(frame)
+    window.removeEventListener('resize',requestPlacement)
+    window.removeEventListener('scroll',onScroll,true)
+    viewport?.removeEventListener('resize',requestPlacement)
+    viewport?.removeEventListener('scroll',requestPlacement)
+  }
 }

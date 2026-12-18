@@ -18,16 +18,15 @@
 .sky-node{position:absolute;width:var(--target,24px);height:var(--target,24px);transform:translate(-50%,-50%);border:0;padding:0;background:transparent;display:grid;place-items:center;border-radius:50%;touch-action:none}
 .sky-node i{width:var(--core,6px);height:var(--core,6px);border-radius:50%;background:var(--light,#f2edff);box-shadow:0 0 var(--halo,7px) 2px color-mix(in srgb,var(--light,#f2edff),transparent 46%),0 0 calc(var(--halo,7px) * 1.7) 1px color-mix(in srgb,var(--light,#f2edff),transparent 68%);pointer-events:none}
 .sky-node[aria-pressed=true]{z-index:4}.sky-node[aria-pressed=true] i{outline:2px solid #eee4ff;outline-offset:5px;box-shadow:0 0 0 8px #151428aa,0 0 13px 7px #d6bdff78}.sky-empty{position:absolute;inset:45% 0 0;text-align:center;color:var(--soft);pointer-events:none}.sky-zoom{position:absolute;bottom:14px;left:14px;display:flex;gap:4px;background:#231f39d9;border:1px solid var(--line);border-radius:22px;padding:4px}.sky-zoom button{min-width:37px;min-height:37px;padding:4px}
-.sky-reading{position:absolute;z-index:6;right:16px;top:64px;width:min(410px,44%);max-height:calc(100% - 126px);padding:12px;background:#19162bf5;border:1px solid #d2c2ff77;border-radius:22px;box-shadow:0 10px 34px #070615cc;overflow:auto}
-.sky-reading.left{left:16px;right:auto}.sky-read-head{display:flex;align-items:center;justify-content:space-between;gap:8px;position:sticky;top:-12px;background:#19162b;padding:8px 0;color:var(--soft);font-size:.82rem}.sky-read-body p{white-space:pre-wrap;overflow-wrap:anywhere;margin:.35rem 0 1.1rem;line-height:1.72}
+.sky-reading{position:absolute;z-index:6;left:0;top:0;box-sizing:border-box;width:min(410px,44%,var(--sky-room-width,100%));max-height:min(calc(100% - 126px),var(--sky-room-height,100%));padding:12px;background:#19162bf5;border:1px solid #d2c2ff77;border-radius:22px;box-shadow:0 10px 34px #070615cc;overflow:auto}
+.sky-read-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;position:sticky;top:-12px;background:#19162b;padding:8px 0;color:var(--soft);font-size:.82rem}.sky-read-body p{white-space:pre-wrap;overflow-wrap:anywhere;margin:.35rem 0 1.1rem;line-height:1.72}
 @media(max-width:640px){
  .bar>.author-tools{grid-column:2;grid-row:2;justify-content:flex-end;gap:2px}.author-tools button{font-size:.73rem;padding:4px}.author-tools button:not(.accent){padding:4px}
  .aux{max-width:calc(100vw - 16px);max-height:calc(100dvh - 16px);border-radius:20px}
  .aux-head{padding:9px 12px;gap:7px}.aux-head h2{font-size:1rem}.aux-privacy{font-size:.72rem}.aux-scroll{padding:12px}
  .prompt-pair,.writing-detail{grid-template-columns:1fr;gap:10px}.prompt-pair pre{max-height:none}.writing-counts{grid-template-columns:repeat(2,minmax(0,1fr))}
  .sky-air:before{inset:0 -42%;transform:rotate(59deg)}
- .sky-reading,.sky-reading.left{inset:auto 8px 55px;width:auto;max-height:39%;border-radius:17px}
- .sky-reading.above,.sky-reading.left.above{inset:54px 8px auto}
+ .sky-reading{width:min(calc(100% - 16px),var(--sky-room-width,100%));max-height:min(39%,var(--sky-room-height,100%));border-radius:17px}
 }
 /* Decorative field deliberately has no hit targets. The read overlay uses
    the same vertical language presentation as Thoughts, not Timeline rail rules. */
