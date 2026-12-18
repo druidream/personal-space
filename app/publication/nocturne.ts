@@ -3,6 +3,7 @@ import {dayBounds,languages,localInput,type Anchor,type Intent,type Scope,type S
 import {publicationRepository,PublicationError} from './repository.ts'
 import {publicationState} from './state.ts'
 import {auxiliaryViews} from './auxiliary.ts'
+import {paintNocturneAtmosphere} from './sky.ts'
 import './nocturne.css'
 import './auxiliary.css'
 
@@ -17,23 +18,25 @@ export function mountNocturne(root:HTMLElement, config:{
   const initial:Intent={scope:owner?'all':'public',query:'',day:validDay}
   const state=publicationState(repo,initial)
   const label={original:'Original',zh:'中文',ja:'日本語',en:'English',ko:'한국어',de:'Deutsch'}
-  const searchIcon='<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 5 5"/></svg>'
+  const glyph=(name:string)=>`<i class="glyph glyph-${name}" aria-hidden="true"></i>`
+  const shortDate=new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',year:'numeric'})
+  const shortTime=new Intl.DateTimeFormat('en-US',{hour:'2-digit',minute:'2-digit',hourCycle:'h23'})
   let pending=false, loading=0, request=0
   type Draft={id:string;expression:Expression;value:string;conflict:boolean}
   let draft:Draft|null=null
   let overlay:{type:'compose'|'add'|'time'|'linked';t:ThoughtCard|null;initial:string;trigger:HTMLElement|null}|null=null
   const controller=new AbortController()
-  root.innerHTML=`<a class="skip" href="#thoughts">Skip to thoughts</a><div class="atmosphere" aria-hidden="true"></div>
-   <header><div class="bar"><div class="wordmark"><i aria-hidden="true"></i>Space</div><h1>Thoughts</h1>
+  root.innerHTML=`<a class="skip" href="#thoughts">Skip to thoughts</a><canvas class="atmosphere" aria-hidden="true"></canvas>
+   <header><div class="bar"><div class="brand-group"><div class="wordmark"><i aria-hidden="true"></i>Space</div><h1>Thoughts</h1></div>
    ${owner?'<fieldset aria-label="Reading scope"><button data-scope="all" type="button">All Thoughts</button><button data-scope="public" type="button">Public</button></fieldset>':'<span class="scope">Public</span>'}
-   <form id="search"><button aria-label="Search thoughts">${searchIcon}</button><label for="query" class="sr">Search Thoughts</label><input id="query" type="search" maxlength="200" placeholder="Search thoughts"><button id="clear" type="button" aria-label="Clear search" hidden>×</button></form>
-   ${owner?'<div class="author-tools"><button type="button" data-aux="writing">Writing</button><button type="button" data-aux="sky">Sky</button><button id="compose" class="accent">New thought</button>'+(config.onSignOut?'<button type="button" id="exit-owner">Sign out</button>':'')+'</div>':config.onSignIn?'<button id="enter-owner" class="author-entry">Sign in</button>':'<a class="author-entry" href="?role=owner">Sign in</a>'}
+   <form id="search"><button aria-label="Search thoughts">${glyph('search')}</button><label for="query" class="sr">Search Thoughts</label><input id="query" type="search" maxlength="200" placeholder="Search"><button id="clear" type="button" aria-label="Clear search" hidden>${glyph('close')}</button></form>
+   ${owner?`<div class="author-tools"><button type="button" class="with-glyph" data-aux="writing">${glyph('writing')}Writing</button><button type="button" class="with-glyph" data-aux="sky">${glyph('sky')}Sky</button><button id="compose" class="accent with-glyph" aria-label="New thought">${glyph('pen')}Record</button>${config.onSignOut?'<button type="button" id="exit-owner">Sign out</button>':''}</div>`:config.onSignIn?'<button id="enter-owner" class="author-entry">Sign in</button>':'<a class="author-entry" href="?role=owner">Sign in</a>'}
    </div></header>
    <main id="thoughts" tabindex="-1"><div class="context"><div id="date-context"></div><p id="result-count" hidden></p><p id="notice" role="status" aria-live="polite"></p></div>
    <section id="feed" aria-label="Timeline" aria-busy="false"></section><button id="more" hidden>Load older thoughts</button></main>
-   <dialog id="editor" aria-labelledby="form-title"><form id="write"><div class="dialog-title"><button type="button" id="cancel">Cancel</button><h2 id="form-title">Record a thought</h2><button class="accent" id="save">Save as Private</button></div>
+   <dialog id="editor" aria-labelledby="form-title"><canvas class="editor-art" aria-hidden="true"></canvas><form id="write"><div class="dialog-title"><i class="section-mark" aria-hidden="true"></i><h2 id="form-title">Record a thought</h2><button type="button" id="cancel">Cancel</button><button class="accent with-glyph" id="save">${glyph('lock')}<span>Save as Private</span></button></div>
    <div class="paper"><p id="linked-source" class="connection-source" hidden></p><label id="language-label" hidden>Language <select id="language">${languages.map(l=>`<option value="${l}">${label[l]}</option>`).join('')}</select></label>
-   <label id="date-label">Record time <input id="recorded" type="datetime-local" required></label><p id="time-warning" hidden>A published Thought moves in Public too.</p>
+   <label id="date-label" class="with-glyph">${glyph('clock')}Record time <input id="recorded" type="datetime-local" required></label><p id="time-warning" hidden>A published Thought moves in Public too.</p>
    <label class="sr" for="body">Thought text</label><textarea id="body" rows="8" placeholder="What are you thinking?"></textarea>
    <p id="error" class="error" role="alert"></p></div></form></dialog>
    <dialog id="confirm" class="confirm" aria-labelledby="confirm-title" aria-describedby="confirm-text">
@@ -45,6 +48,10 @@ export function mountNocturne(root:HTMLElement, config:{
   const timeline=by('feed'), notice=by('notice'), more=by<HTMLButtonElement>('more'), query=by<HTMLInputElement>('query')
   const dialog=by<HTMLDialogElement>('editor'), confirm=by<HTMLDialogElement>('confirm')
   const body=by<HTMLTextAreaElement>('body'), recorded=by<HTMLInputElement>('recorded'), select=by<HTMLSelectElement>('language')
+
+  const backgrounds=[root.querySelector<HTMLCanvasElement>('.atmosphere')!,dialog.querySelector<HTMLCanvasElement>('.editor-art')!]
+  const observeArt=new ResizeObserver(()=>backgrounds.forEach(canvas=>paintNocturneAtmosphere(canvas)))
+  backgrounds.forEach(canvas=>observeArt.observe(canvas))
 
   const auxDialog=by<HTMLDialogElement>('auxiliary')
   const aux=auxiliaryViews(auxDialog,repo,{
@@ -96,28 +103,28 @@ export function mountNocturne(root:HTMLElement, config:{
     const vm=state.snapshot
     const all=owner&&vm.scope==='all'
     const date=new Date(t.recorded_at)
-    const time=`<time datetime="${h(t.recorded_at)}">${h(new Intl.DateTimeFormat(undefined,{month:'long',day:'numeric',year:'numeric'}).format(date))}<small>${h(date.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}))}</small></time>`
-    const actions=owner?`<details class="thought-menu"><summary aria-label="Thought actions">···</summary>
+    const time=`<time datetime="${h(t.recorded_at)}">${h(shortDate.format(date))}<small>${h(shortTime.format(date))}</small></time>`
+    const actions=owner?`<details class="thought-menu"><summary aria-label="Thought actions">${glyph('more')}</summary>
       <div><button data-action="prompt">Prompt Generator</button>${all?`${t.expressions.length<6?'<button data-action="add">Add expression</button>':''}
         <button data-action="connections">Connections</button><button data-action="time">Change record time</button>
         <button data-action="delete-thought" class="danger">Delete thought</button>`:''}</div></details>`:''
-    return `<article tabindex="-1" data-id="${h(t.id)}" data-time="${h(t.recorded_at)}"><aside><i class="phase" aria-hidden="true"></i><div>${time}${actions}</div></aside>
+    const brief=t.expressions.length===1&&t.expressions[0].slot==='original'&&t.expressions[0].body.length<56
+    return `<article class="${brief?'brief':''}" tabindex="-1" data-id="${h(t.id)}" data-time="${h(t.recorded_at)}"><aside class="thought-date"><i class="phase" style="--phase:${(date.getDate()*31+date.getHours()*8)%360}deg" aria-hidden="true"></i><div>${time}${actions}</div></aside>
       <div class="expressions">${t.expressions.map(e=>renderExpression(t,e,all)).join('')}</div></article>`
   }
   function renderExpression(t:ThoughtCard,e:Expression,all:boolean) {
     const manageable=owner&&e.instance_id!==undefined
     const edit=draft?.id===t.id&&draft.expression.slot===e.slot?draft:null
-    const actions=manageable?`<div class="tools"><button data-action="edit" aria-label="Edit ${label[e.slot]}">Edit</button>
+    const actions=manageable?`<div class="tools"><button data-action="edit" aria-label="Edit ${label[e.slot]}">${glyph('pen')}Edit</button>
        ${e.published?'<button data-action="withdraw">Withdraw</button>':all?'<button data-action="publish">Publish expression</button>':''}
        ${all&&e.slot!=='original'?'<button data-action="delete-expression" class="danger">Delete expression</button>':''}</div>`:''
     const meta=e.slot!=='original'||manageable?`<div class="meta">${e.slot==='original'?'':`<span class="language">${label[e.slot]}</span>`}
-      ${manageable?`<span class="visibility">${e.published?'◉ Public':'Private'}</span>`:''}${edit?'':actions}</div>`:''
+      ${manageable?`<span class="visibility${e.published?' shared':''}">${glyph(e.published?'globe':'lock')}${e.published?'Public':'Private'}</span>`:''}${edit?'<span class="editing-mark">Editing</span>':actions}</div>`:''
     const content=edit?`<form class="inline-editor"><label class="sr" for="inline-body">Edit ${label[e.slot]}</label>
       <textarea id="inline-body" rows="4" required>${h(edit.value)}</textarea>
-      <p class="edit-status">${e.published?'Saving updates the public expression immediately.':'This expression remains private.'}</p>
-      <p id="inline-error" role="alert" class="error"></p><div class="tools"><button data-action="cancel-edit" type="button">Cancel</button><button class="accent" type="submit">Save changes</button></div></form>`
-      :`<p ${e.slot==='original'?'':`lang="${h(e.slot)}"`}>${h(e.body)}</p>`
-    return `<section class="expression" data-slot="${h(e.slot)}">${meta}${content}</section>`
+      <p id="inline-error" role="alert" class="error"></p><div class="edit-actions"><p class="edit-status">${glyph(e.published?'globe':'lock')}${e.published?'Saving updates the public expression immediately.':'This expression remains private.'}</p><div class="tools"><button data-action="cancel-edit" type="button">Cancel</button><button class="accent" type="submit">Save changes</button></div></div></form>`
+      :`<p ${e.slot==='original'?`data-script="${/[ぁ-ヿ]/.test(e.body)?'ja':/[一-鿿]/.test(e.body)?'zh':''}"`:`lang="${e.slot==='zh'?'zh-CN':h(e.slot)}"`}>${h(e.body)}</p>`
+    return `<section class="expression${edit?' editing':''}" data-slot="${h(e.slot)}">${meta}${content}</section>`
   }
   async function read(intent:Intent,{append=false,anchor,preserve=false}:{append?:boolean;anchor?:Anchor;preserve?:boolean}={}) {
     const ticket=++request;loading=ticket
@@ -147,7 +154,7 @@ export function mountNocturne(root:HTMLElement, config:{
     const start=localInput(type==='time'?new Date(t!.recorded_at):new Date())
     overlay={type,t,initial:start,trigger}
     by('form-title').textContent=type==='linked'?'Record a linked Thought':type==='compose'?'Record a thought':type==='add'?'Add an expression':'Change record time'
-    by('save').textContent=type==='time'?'Save record time':'Save as Private'
+    by('save').querySelector('span')!.textContent=type==='time'?'Save record time':'Save as Private'
     by('language-label').hidden=type!=='add';by('date-label').hidden=type==='add'
     by('time-warning').hidden=type!=='time'||!t?.expressions.some(e=>e.published)
     const linked=by('linked-source')
@@ -292,7 +299,7 @@ export function mountNocturne(root:HTMLElement, config:{
   })
   void read(initial)
   return ()=>{
-    controller.abort()
+    observeArt.disconnect();controller.abort()
     request++
     for(const modal of root.querySelectorAll<HTMLDialogElement>('dialog[open]'))modal.close()
     root.remove()

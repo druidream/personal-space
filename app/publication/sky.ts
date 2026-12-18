@@ -9,7 +9,7 @@ function hash(text:string) {
 }
 type Point={x:number;y:number;size:number;hue:number;halo:number;opacity:number}
 function points(rows:ThoughtCard[],width:number,height:number):Map<string,Point> {
-  const narrow=width<600,dense=rows.length>50
+  const narrow=width<600,dense=rows.length>=500||(narrow&&rows.length>50)
   const columns=Math.max(9,Math.ceil(Math.sqrt(rows.length*width/height)*1.63))
   const lines=Math.max(10,Math.ceil(rows.length*1.9/columns)+2)
   const cells=Array.from({length:columns*lines},(_,i)=>{
@@ -19,7 +19,7 @@ function points(rows:ThoughtCard[],width:number,height:number):Map<string,Point>
   }).filter(p=>p.x>.055&&p.x<.945&&p.y>.075&&p.y<.89).sort((a,b)=>a.rank-b.rank)
   const res=new Map<string,Point>()
   const sorted=[...rows].sort((a,b)=>a.id.localeCompare(b.id))
-  const gap=dense?Math.min(16,20/Math.sqrt(rows.length/100)):32
+  const gap=rows.length>50?Math.min(16,20/Math.sqrt(rows.length/100)):32
   const occupied:Point[]=[]
   for(const [i,row] of sorted.entries()){
     const id=row.id
@@ -27,10 +27,10 @@ function points(rows:ThoughtCard[],width:number,height:number):Map<string,Point>
     let j=0
     for(;j<32;j++){
       x=.06+.88*hash(id+':x:'+j);y=.10+.80*hash(id+':y:'+j)
-      if(hash(id+':band')>.30){
-        const shift=(hash(id+':wiggle:'+j)-.5)*.4
-        if(narrow)x=.75-.5*y+shift
-        else y=.76-.52*x+shift
+      if(hash(id+':band')>.43){
+        const shift=(hash(id+':a:'+j)+hash(id+':b:'+j)+hash(id+':c:'+j)-1.5)*.21
+        if(narrow)x=.72-.46*y+.09*Math.sin(6*y)+shift
+        else y=.72-.46*x+.09*Math.sin(6*x)+shift
       }
       if(occupied.every(p=>Math.hypot((x-p.x)*width,(y-p.y)*height)>=gap))break
     }
@@ -40,29 +40,77 @@ function points(rows:ThoughtCard[],width:number,height:number):Map<string,Point>
       else{x=.06+.88*hash('overflow-x'+id+i);y=.10+.80*hash('overflow-y'+id+i)}
     }
     const p={x,y,size:(dense?3.3:7)+(dense?4.3:8)*hash(id+':size')**2,
-      hue:hash(id+':tint')>.78?15+25*hash(id+':warm'):207+83*hash(id+':cool'),
-      halo:(dense?5:10)+(dense?6:11)*hash(id+':halo'),opacity:.72+.28*hash(id+':light')}
+      hue:210+178*hash(id+':tint'),
+      halo:(dense?3:8)+(dense?6:12)*hash(id+':halo'),opacity:.72+.28*hash(id+':light')}
     occupied.push(p);res.set(id,p)
   }
   return res
 }
-function environmentArt() {
-  const dust=Array.from({length:235},(_,i)=>{
-    const phase='dust:'+i
-    const x=1200*hash(phase+':x')
-    const y=800*(hash(phase+':field')>.36?.78-.52*x/1200+(hash(phase+':y')-.5)*.37:hash(phase+':y'))
-    return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${(.25+.75*hash(phase+':r')).toFixed(2)}" fill="#e2ccff" opacity="${(.16+.29*hash(phase+':a')).toFixed(2)}"/>`
-  }).join('')
-  return `<svg viewBox="0 0 1200 800" preserveAspectRatio="none" focusable="false" aria-hidden="true">
-    <defs><filter id="space-haze"><feGaussianBlur stdDeviation="25"/></filter>
-    <linearGradient id="space-cloud"><stop stop-color="#4966de" stop-opacity=".04"/><stop offset=".32" stop-color="#8078fd" stop-opacity=".32"/><stop offset=".64" stop-color="#d186db" stop-opacity=".33"/><stop offset="1" stop-color="#ff8fc4" stop-opacity=".09"/></linearGradient></defs>
-    <g fill="none"><path d="M -130 695 C 190 746 370 470 741 414 S 1115 303 1325 108" stroke="url(#space-cloud)" stroke-width="128" filter="url(#space-haze)"/>
-    <path d="M -100 733 C 258 751 411 490 789 405 S 1102 290 1280 160" stroke="url(#space-cloud)" stroke-width="29" filter="url(#space-haze)"/>
-    <path d="M -105 618 C 307 681 424 401 757 337 S 1120 239 1252 83" stroke="#bcb3ff" stroke-opacity=".13"/>
-    <path d="M -80 746 C 267 716 477 467 876 404 S 1135 281 1290 95" stroke="#f8bff0" stroke-opacity=".10"/>
-    <path d="M -90 784 C 263 791 441 551 864 456 S 1134 390 1276 201" stroke="#c3b7ff" stroke-opacity=".11"/>
-    <path d="M 1165 840 C 869 566 1400 595 1190 167" stroke="#fa83c5" stroke-opacity=".28" stroke-width="13" filter="url(#space-haze)"/></g>
-    ${dust}</svg>`
+// Artwork derived from Nocturne's light and colour parameters. No archive data
+// contributes to this layer. Cache one raster per surface size and mode.
+const atmospheres=new Map<string,ImageData>()
+export function paintNocturneAtmosphere(canvas:HTMLCanvasElement,sky=false) {
+  const cssWidth=canvas.clientWidth,cssHeight=canvas.clientHeight
+  if(!cssWidth||!cssHeight)return
+  const scale=Math.min(1.5,1800/cssWidth,1400/cssHeight)
+  const w=Math.round(cssWidth*scale),h=Math.round(cssHeight*scale)
+  if(canvas.width===w&&canvas.height===h&&canvas.dataset.painted)return
+  canvas.width=w;canvas.height=h;canvas.dataset.painted='true'
+  const ctx=canvas.getContext('2d')
+  if(!ctx)return
+  const key=`${w}/${h}/${cssWidth<600}/${sky}`
+  const cached=atmospheres.get(key)
+  if(cached){ctx.putImageData(cached,0,0);return}
+  let state=395
+  const random=()=>((state=(Math.imul(1664525,state)+1013904223)>>>0)/4294967296)
+  const wave=Float32Array.from({length:4096},()=>random()*2-1)
+  const noise=(t:number)=>{
+    const i=Math.floor(t),f=t-i
+    return wave[i&4095]+(wave[(i+1)&4095]-wave[i&4095])*f*f*(3-2*f)
+  }
+  const raster=ctx.createImageData(w,h),p=raster.data
+  for(let row=0;row<h;row++)for(let col=0;col<w;col++){
+    const u=col/w,v=row/h
+    const fold=u+.15*Math.sin(6.8*v+2*u)+.06*Math.cos(10*v+4*u)
+    const edge=sky?.78:cssWidth<600?.11:Math.min(.8,Math.abs(2*(u-.49))**5*1.65)
+    const left=Math.exp(-35*(fold+.025)**2),right=Math.exp(-32*(fold-.991)**2)
+    const blue=(left*1.2+right*.7)*edge
+    const rose=(right*(.55+.4*Math.sin(9*v+2))+.42*Math.exp(-42*Math.abs(fold-.972))+left*.23)*edge
+    const grain=(random()-.5)*(8+edge*14)
+    let mist=0
+    if(sky){
+      const band=.44+.22*Math.sin(u*5)+.12*Math.cos(u*8+v*1.4)
+      const drift=.07*noise(u*5+v*3)+.023*noise(v*19-u*16)+.009*noise(v*45+u*54)
+      mist=Math.exp(-7*Math.abs(v-band+drift))*(.55+.32*Math.sin(8*u-3*v)+.17*noise(v*110+u*59))
+    }
+    const pixel=4*(row*w+col)
+    p[pixel]=20+24*blue+176*rose+116*mist+grain
+    p[pixel+1]=19+46*blue+47*rose+68*mist+grain
+    p[pixel+2]=40+124*blue+42*rose+151*mist+grain
+    p[pixel+3]=255
+  }
+  ctx.putImageData(raster,0,0)
+  ctx.save();ctx.scale(scale,scale);ctx.fillStyle='#fff6ff'
+  for(let i=0;i<(sky?5200:820);i++){
+    const x=random()*cssWidth,y=random()*cssHeight
+    if(!sky&&x>cssWidth*.14&&x<cssWidth*.85)continue
+    const radius=random()**6*.56+.11
+    ctx.globalAlpha=random()*.55;ctx.beginPath();ctx.arc(x,y,radius,0,Math.PI*2);ctx.fill()
+  }
+  ctx.globalAlpha=1
+  if(sky){
+    const x=cssWidth*.52,y=cssHeight*.52
+    const glow=ctx.createRadialGradient(x,y,0,x,y,280)
+    glow.addColorStop(0,'#ed7b914a');glow.addColorStop(1,'#ed7b9100');ctx.fillStyle=glow
+    ctx.fillRect(0,0,cssWidth,cssHeight)
+    for(let i=1;i<=5;i++){
+      ctx.beginPath();ctx.ellipse(cssWidth*.48,cssHeight*.47,135*i,55*i,-.37,0,Math.PI*2)
+      ctx.strokeStyle='#ebceff38';ctx.lineWidth=.8;ctx.stroke()
+    }
+  }
+  ctx.restore()
+  if(atmospheres.size>=6)atmospheres.delete(atmospheres.keys().next().value!)
+  atmospheres.set(key,ctx.getImageData(0,0,w,h))
 }
 type Rect={left:number;top:number;right:number;bottom:number}
 type Size={width:number;height:number}
@@ -119,9 +167,9 @@ export function placeSkyReader(star:Rect,bounds:Rect,preferred:Size,controls:Rec
 
 export function attachSky(host:HTMLElement, rows:ThoughtCard[], announce:(text:string)=>void) {
   host.innerHTML=`<div class="sky-canvas" aria-label="Star field">
-    <div class="sky-air" aria-hidden="true">${environmentArt()}</div><div class="sky-stars"></div>
+    <canvas class="sky-air" aria-hidden="true"></canvas><div class="sky-vignette" aria-hidden="true"></div><div class="sky-stars"></div>
     ${rows.length?'':'<p class="sky-empty">No thoughts yet.</p>'}</div>
-    <div class="sky-zoom"><button data-sky="out" aria-label="Zoom out">−</button><button data-sky="home" aria-label="Reset view">◎</button><button data-sky="in" aria-label="Zoom in">+</button></div>
+    <div class="sky-zoom"><button data-sky="out" aria-label="Zoom out"><i class="glyph glyph-minus" aria-hidden="true"></i></button><button data-sky="home" aria-label="Reset view"><i class="glyph glyph-home" aria-hidden="true"></i></button><button data-sky="in" aria-label="Zoom in"><i class="glyph glyph-plus" aria-hidden="true"></i></button></div>
     <aside class="sky-reading" hidden aria-label="Selected Thought"></aside>`
   const map=host.querySelector<HTMLElement>('.sky-canvas')!, stars=host.querySelector<HTMLElement>('.sky-stars')!
   const reader=host.querySelector<HTMLElement>('.sky-reading')!
@@ -177,7 +225,8 @@ export function attachSky(host:HTMLElement, rows:ThoughtCard[], announce:(text:s
     reader.scrollTop=previousScroll
   }
   const placementObserver=new ResizeObserver(requestPlacement)
-  placementObserver.observe(reader)
+  // Do not observe the reader's own measured box: placement writes its size.
+  document.fonts.addEventListener('loadingdone',requestPlacement)
   controls.forEach(el=>placementObserver.observe(el))
   window.addEventListener('resize',requestPlacement)
   const onScroll=(event:Event)=>{
@@ -186,22 +235,33 @@ export function attachSky(host:HTMLElement, rows:ThoughtCard[], announce:(text:s
   window.addEventListener('scroll',onScroll,true)
   viewport?.addEventListener('resize',requestPlacement)
   viewport?.addEventListener('scroll',requestPlacement)
-  const observer=new ResizeObserver(()=>{
+  function layoutStars() {
     coords=points(rows,map.clientWidth||1000,map.clientHeight||650)
     for(const b of buttons) {
       const p=coords.get(b.dataset.star??'');if(!p)continue
       b.style.setProperty('--core',`${p.size}px`)
       b.style.setProperty('--halo',`${p.halo}px`)
-      b.style.setProperty('--light',`hsl(${p.hue} 90% 81% / ${p.opacity})`)
+      b.style.setProperty('--light',`hsl(${p.hue} 96% 81%)`)
+      b.style.setProperty('--luminosity',String(p.opacity))
+      b.style.setProperty('--halo-strength',p.size>7?'54%':'39%')
     }
     place()
-  })
+  }
+  let artFrame=0
+  function scheduleArt() {
+    if(!artFrame)artFrame=requestAnimationFrame(()=>{
+      artFrame=0;paintNocturneAtmosphere(map.querySelector('canvas')!,true)
+    })
+  }
+  const observer=new ResizeObserver(()=>{layoutStars();scheduleArt()})
   observer.observe(map)
+  layoutStars()
+  scheduleArt()
   function choose(id:string) {
     const t=byId.get(id);if(!t)return
     selected=id;reader.hidden=false
-    reader.innerHTML=`<div class="sky-read-head"><time>${h(new Date(t.recorded_at).toLocaleString())}</time><button type="button" data-sky="fold">Close reading</button></div>
-       <div class="sky-read-body">${t.expressions.map(e=>`<section><span class="language">${expressionLabels[e.slot]}</span><p>${h(e.body)}</p></section>`).join('')}</div>`
+    reader.innerHTML=`<div class="sky-read-head"><time>${h(new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',year:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(t.recorded_at)))}</time><button type="button" data-sky="fold">Close reading<i class="glyph glyph-close" aria-hidden="true"></i></button></div>
+       <div class="sky-read-body">${t.expressions.map(e=>`<section><div class="sky-read-meta"><span class="language">${e.slot==='original'?'':expressionLabels[e.slot]}</span><span class="visibility${e.published?' shared':''}"><i class="glyph glyph-${e.published?'globe':'lock'}"></i>${e.published?'Public':'Private'}</span></div><p>${h(e.body)}</p></section>`).join('')}</div>`
     place();positionReader();reader.querySelector('button')?.focus({preventScroll:true})
     announce('Reading one private Thought.')
   }
@@ -245,7 +305,9 @@ export function attachSky(host:HTMLElement, rows:ThoughtCard[], announce:(text:s
   map.onpointercancel=()=>{drag=null}
   return ()=>{
     observer.disconnect();placementObserver.disconnect()
+    document.fonts.removeEventListener('loadingdone',requestPlacement)
     if(frame)cancelAnimationFrame(frame)
+    if(artFrame)cancelAnimationFrame(artFrame)
     window.removeEventListener('resize',requestPlacement)
     window.removeEventListener('scroll',onScroll,true)
     viewport?.removeEventListener('resize',requestPlacement)

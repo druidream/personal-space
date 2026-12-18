@@ -8,7 +8,7 @@ import {attachSky} from './sky.ts'
 
 const dateOf=(t:ThoughtCard)=>new Date(t.recorded_at).toLocaleDateString()
 const snippet=(t:ThoughtCard)=>t.expressions[0]?.body.replace(/\s+/g,' ').slice(0,130)??'Untitled'
-const affirm='<button type="button" data-close class="aux-close" aria-label="Close">×</button>'
+const affirm='<button type="button" data-close class="aux-close" aria-label="Close"><i class="glyph glyph-close" aria-hidden="true"></i></button>'
 function archiveMarkup(t:ThoughtCard) {
   return `<div class="aux-expressions">${t.expressions.map(e=>`<section><small>${expressionLabels[e.slot]}</small><p>${h(e.body)}</p></section>`).join('')}</div>`
 }
@@ -34,8 +34,8 @@ export function auxiliaryViews(
     dialog.setAttribute('aria-label',title)
     dialog.innerHTML=kind==='sky'
         ?`${affirm}<div class="aux-scroll" aria-busy="true">Loading private archive…</div><span class="sr" role="status"></span>`
-        :`<div class="aux-head"><span class="aux-mark" aria-hidden="true"></span><h2>${title}</h2>
-            <span class="aux-privacy">Private tools</span>${affirm}</div>
+        :`<div class="aux-head"><span class="section-mark" aria-hidden="true"></span><h2>${title}</h2>
+            <span class="aux-privacy with-glyph"><i class="glyph glyph-lock" aria-hidden="true"></i>${kind==='writing'?'Private · Full archive':'Private tools'}</span>${affirm}</div>
             <div class="aux-scroll" aria-busy="true">Loading…</div><p class="aux-status" role="status"></p>`
     dialog.showModal()
     return {gen,body:dialog.querySelector<HTMLElement>('.aux-scroll')!,
@@ -144,14 +144,14 @@ export function auxiliaryViews(
       let chosen=localDayKey(now)
       const number=(v:number)=>v.toLocaleString()
       body.innerHTML=`<div class="writing-counts">
-        ${[['Thoughts',all.thoughts],['Characters',all.originalCharacters+all.versionCharacters],['Current streak',activity.currentStreak],['Longest streak',activity.longestStreak]].map(([k,v])=>`<div>${k}<strong>${number(Number(v))}</strong></div>`).join('')}</div>
+        ${[['Thoughts',all.thoughts],['Characters',all.originalCharacters+all.versionCharacters],['Current streak',activity.currentStreak],['Longest streak',activity.longestStreak]].map(([k,v])=>`<div>${k}<strong>${number(Number(v))}${String(k).endsWith('streak')?'<small> days</small>':''}</strong></div>`).join('')}</div>
         <h3>Recording activity <small>Recent year · local dates</small></h3>
         <div class="heat-scroll"><div class="heat-year"><div class="weekdays" aria-hidden="true"><span>Sun</span><span>Tue</span><span>Thu</span><span>Sat</span></div><div class="heat-calendar">
-          ${activity.weeks.map(week=>`<div class="heat-week"><small aria-hidden="true">${week.find(d=>d.date.getDate()===1)?.date.toLocaleDateString(undefined,{month:'short'})??''}</small>${week.map(d=>{
+          ${activity.weeks.map(week=>`<div class="heat-week"><small aria-hidden="true">${week.find(d=>d.date.getDate()===1)?.date.toLocaleDateString('en-US',{month:'short'})??''}</small>${week.map(d=>{
             const day=localDayKey(d.date);return `<button data-day="${day}" data-count="${d.count}" class="heat-level-${heatLevel(d.count)}" aria-label="${day}: ${d.count} thoughts" tabindex="-1"></button>`
           }).join('')}</div>`).join('')}</div></div></div>
-        <div class="writing-day"><output></output><button data-open-day>View day in All</button></div>
-        <div class="writing-detail"><section><h3>Monthly thoughts</h3><div class="month-bars">${totals.map((v,i)=>`<div aria-label="${months[i].toLocaleDateString(undefined,{year:'numeric',month:'short'})}: ${v} thoughts"><i style="--bar:${v/max*100}%"></i><small>${months[i].getMonth()+1}</small></div>`).join('')}</div></section>
+        <div class="writing-day"><output></output><button data-open-day class="with-glyph">View day in All<i class="glyph glyph-right" aria-hidden="true"></i></button></div>
+        <div class="writing-detail"><section><h3>Monthly thoughts <small>${now.getFullYear()}</small></h3><div class="month-bars">${totals.map((v,i)=>`<div aria-label="${months[i].toLocaleDateString('en-US',{year:'numeric',month:'short'})}: ${v} thoughts"><i style="--bar:${v/max*100}%"></i><small>${months[i].getMonth()+1}</small></div>`).join('')}</div></section>
         <section><h3>Expression distribution <small>Characters</small></h3>
         ${[{label:'Original',characters:all.originalCharacters},...all.languages].map(x=>`<div class="writing-dist"><span>${h(x.label)}</span><i style="--share:${x.characters/Math.max(1,all.originalCharacters+all.versionCharacters)*100}%"></i><b>${number(x.characters)}</b></div>`).join('')}</section></div>`
       body.setAttribute('aria-busy','false')
