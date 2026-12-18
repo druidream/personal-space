@@ -1,8 +1,8 @@
 # GitHub Pages deployment
 
 Space is a static Vite application at
-[the GitHub Pages project site](https://druidream.github.io/personal-space-web/).
-The Pages build uses the `/personal-space-web/` base path and outputs `dist/`.
+[the GitHub Pages project site](https://druidream.github.io/personal-space/).
+The Pages build uses the `/personal-space/` base path and outputs `dist/`.
 Hash-based entry points do not require a server rewrite. The Nocturne
 homepage is the project root.
 
@@ -57,7 +57,7 @@ creates branch `dot-publish-v3/<blob-sha>` at the exact current main SHA.
 The digest covers the original bytes. Do not place credentials in public
 Git objects or logs.
 
-- Supply `repo` (`druidream/personal-space-web`), `version` (`v3`), `mode`,
+- Supply `repo` (`druidream/personal-space`), `version` (`v3`), `mode`,
   `base` (commit SHA), `tree` (Git tree SHA), `subject`, `body` (may be empty),
   `nonce` (fresh 32 lowercase hex digits) and `expires` (Unix seconds).
   Use a Conventional Commit subject. Use the same subject and body for both requests.
