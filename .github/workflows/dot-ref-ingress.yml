@@ -12,7 +12,7 @@ jobs:
   admit:
     name: admit
     if: >-
-      github.repository == 'druidream/personal-space-web' &&
+      github.repository == 'druidream/personal-space' &&
       github.event.repository.private == false &&
       github.event.repository.fork == false &&
       github.event.ref_type == 'branch' &&
@@ -32,7 +32,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          test "$(gh api repos/druidream/personal-space-web/git/ref/heads/main --jq '.object.sha')" = "$GITHUB_SHA"
+          test "$(gh api repos/druidream/personal-space/git/ref/heads/main --jq '.object.sha')" = "$GITHUB_SHA"
           gh api -H 'Accept: application/vnd.github.raw+json' \
-            "repos/druidream/personal-space-web/contents/.github/scripts/dot_publish.py?ref=$GITHUB_SHA" > "$RUNNER_TEMP/dot.py"
+            "repos/druidream/personal-space/contents/.github/scripts/dot_publish.py?ref=$GITHUB_SHA" > "$RUNNER_TEMP/dot.py"
           python3 -I -B "$RUNNER_TEMP/dot.py" ingress

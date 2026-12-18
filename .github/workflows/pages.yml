@@ -19,7 +19,7 @@ concurrency:
 jobs:
   build:
     if: >-
-      github.repository == 'druidream/personal-space-web' &&
+      github.repository == 'druidream/personal-space' &&
       github.ref == 'refs/heads/main' &&
       (!inputs.expected_sha || inputs.expected_sha == github.sha)
     permissions:
@@ -62,7 +62,7 @@ jobs:
         env:
           VITE_SUPABASE_URL: ${{ vars.PERSONAL_SPACE_PRODUCTION_READY == 'true' && vars.VITE_SUPABASE_URL || 'https://placeholder.supabase.co' }}
           VITE_SUPABASE_ANON_KEY: ${{ vars.PERSONAL_SPACE_PRODUCTION_READY == 'true' && secrets.VITE_SUPABASE_ANON_KEY || 'sb_publishable_TEST_ONLY_PLACEHOLDER' }}
-        run: npm run build -- --mode pages --base /personal-space-web/
+        run: npm run build -- --mode pages --base /personal-space/
       - name: Check static output
         run: |
           python3 - <<'PY'
@@ -70,7 +70,7 @@ jobs:
           import re
           root = Path("dist")
           html = (root / "index.html").read_text()
-          prefix = "/personal-space-web/"
+          prefix = "/personal-space/"
           for suffix in ("svg", "js", "css"):
               paths = re.findall(r'(?:src|href)="(/[^"]*\.' + suffix + r')"', html)
               assert paths and all(p.startswith(prefix) and (root / p[len(prefix):]).is_file() for p in paths), suffix

@@ -14,7 +14,7 @@ from urllib.error import HTTPError
 from urllib.parse import urlencode
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 
-REPO = "druidream/personal-space-web"
+REPO = "druidream/personal-space"
 OWNER = 7624568
 PUBLISH_WORKFLOW_ID = 456869061
 PAGES_WORKFLOW_ID = 456869064
